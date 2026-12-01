@@ -1,4 +1,5 @@
-import { createContext, useContext, useEffect, useState, ReactNode, useMemo } from 'react';
+import { createContext, useContext, useEffect, useState, ReactNode, useMemo, useRef } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import type { Session, User } from '@supabase/supabase-js';
 
@@ -47,18 +48,20 @@ interface AuthContextValue {
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
 async function loadProfile(userId: string): Promise<UserProfile | null> {
-  const [{ data: profile }, { data: roles }, { data: extras }, { data: perms }, { data: sup }] = await Promise.all([
+  const [profileRes, { data: roles }, { data: extras }, { data: perms }, { data: sup }] = await Promise.all([
     supabase.from('profiles').select('user_id, email, school_id, admin_scope').eq('user_id', userId).maybeSingle(),
     supabase.from('user_roles').select('role').eq('user_id', userId),
     supabase.from('user_schools').select('school_id').eq('user_id', userId),
     (supabase as any).from('user_permissions').select('permission').eq('user_id', userId),
     (supabase as any).from('team_supervision').select('member_id').eq('supervisor_id', userId),
   ]);
+  const profile = profileRes.data;
   // Supervisora: soma as carteiras das colegas supervisionadas.
   const memberIds = ((sup ?? []) as any[]).map(r => r.member_id);
   const { data: supSchools } = memberIds.length
     ? await supabase.from('user_schools').select('school_id').in('user_id', memberIds)
     : { data: [] as any[] };
+  if (profileRes.error) throw profileRes.error;
   if (!profile) return null;
   const role: UserRole = roles?.some(r => r.role === 'super_admin')
     ? 'super_admin'
@@ -75,33 +78,57 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
 
+  const queryClient = useQueryClient();
+  // Usuário atual: impede que o perfil de uma sessão anterior sobrescreva o da nova.
+  const currentUserId = useRef<string | null>(null);
+
   useEffect(() => {
-    // 1. Listener PRIMEIRO (síncrono para evitar deadlock)
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, newSession) => {
+    let cancelled = false;
+
+    // Carrega o perfil; em falha de conexão tenta de novo e mantém o perfil atual.
+    const fetchProfile = async (userId: string, attempt = 0): Promise<void> => {
+      try {
+        const p = await loadProfile(userId);
+        if (!cancelled && currentUserId.current === userId) setProfile(p);
+      } catch {
+        if (cancelled || currentUserId.current !== userId) return;
+        if (attempt < 5) {
+          await new Promise(r => setTimeout(r, Math.min(2000 * 2 ** attempt, 20000)));
+          return fetchProfile(userId, attempt + 1);
+        }
+      }
+    };
+
+    const applySession = (newSession: Session | null) => {
+      const newId = newSession?.user?.id ?? null;
+      const changed = newId !== currentUserId.current;
+      currentUserId.current = newId;
       setSession(newSession);
       setUser(newSession?.user ?? null);
-      if (newSession?.user) {
-        setTimeout(() => {
-          loadProfile(newSession.user.id).then(setProfile);
-        }, 0);
-      } else {
+      if (changed) {
+        // Troca de usuário: descarta perfil e dados em cache da pessoa anterior.
         setProfile(null);
+        queryClient.clear();
       }
+      return { newId, changed };
+    };
+
+    // 1. Listener PRIMEIRO (síncrono para evitar deadlock)
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, newSession) => {
+      const { newId, changed } = applySession(newSession);
+      if (newId && changed) setTimeout(() => { void fetchProfile(newId); }, 0);
     });
 
     // 2. Recupera sessão existente
     supabase.auth.getSession().then(({ data: { session: existing } }) => {
-      setSession(existing);
-      setUser(existing?.user ?? null);
-      if (existing?.user) {
-        loadProfile(existing.user.id).then(setProfile).finally(() => setLoading(false));
-      } else {
-        setLoading(false);
-      }
+      if (cancelled) return;
+      const { newId } = applySession(existing);
+      if (newId) fetchProfile(newId).finally(() => { if (!cancelled) setLoading(false); });
+      else setLoading(false);
     });
 
-    return () => subscription.unsubscribe();
-  }, []);
+    return () => { cancelled = true; subscription.unsubscribe(); };
+  }, [queryClient]);
 
   const signIn = async (email: string, password: string) => {
     const { error } = await supabase.auth.signInWithPassword({ email, password });
@@ -109,14 +136,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const signOut = async () => {
-    await supabase.auth.signOut();
+    // Sai localmente mesmo se o servidor estiver lento, e limpa os dados da tela.
+    try { await supabase.auth.signOut({ scope: 'local' }); } catch { /* sessão local já removida */ }
+    currentUserId.current = null;
     setProfile(null);
+    setSession(null);
+    setUser(null);
+    queryClient.clear();
   };
 
   const refreshProfile = async () => {
     if (user) {
-      const p = await loadProfile(user.id);
-      setProfile(p);
+      try {
+        const p = await loadProfile(user.id);
+        if (currentUserId.current === user.id) setProfile(p);
+      } catch { /* conexão instável: mantém o perfil atual */ }
     }
   };
 
