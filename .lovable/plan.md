@@ -2,7 +2,7 @@
 
 ## O que foi encontrado
 - O serviço de login está demorando cerca de 10 segundos para falar com o banco de dados (o normal é menos de 1 segundo).
-- Hoje, entre 14h17 e 14h26 (UTC), houve vários logins, renovações de sessão e saídas com erro por tempo esgotado ou falha de conexão com o banco.
+- Hoje, entre 11h17 e 11h26 (horário de Brasília), houve vários logins, renovações de sessão e saídas com erro por tempo esgotado ou falha de conexão com o banco.
 - Quando a renovação da sessão falha, a pessoa é jogada para fora ou a tela fica com o usuário da sessão anterior — é isso que parece "confundir os logins".
 - O banco em si está respondendo normalmente e sem consultas travadas; a lentidão está na ligação entre o login e o banco, do lado da infraestrutura, não em um erro do app.
 
