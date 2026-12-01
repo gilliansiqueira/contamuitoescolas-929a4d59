@@ -7,9 +7,14 @@ import type { BankAccount } from './bankCashflowEngine';
  */
 export function confirmedBankBalance(
   accounts: BankAccount[],
-  opts?: { allowStaleSporadic?: boolean },
+  opts?: { allowStaleSporadic?: boolean; today?: string },
 ): { date: string; balance: number } | null {
-  const active = accounts.filter(a => a.ativa);
+  // Saldo com data futura (extrato com lançamentos agendados) não vale como conferido.
+  const today = opts?.today ?? new Date().toISOString().slice(0, 10);
+  const active = accounts.filter(a => a.ativa).map(a => ({
+    ...a,
+    anchors: [...(a.anchors ?? [])].filter(x => x.data <= today).sort((x, y) => (x.data < y.data ? 1 : -1)),
+  }));
   if (!active.length || active.some(a => !a.anchors?.length)) return null;
   const anchorDates = active.map(a => a.anchors?.[0]?.data ?? '');
   const allowStale = !!opts?.allowStaleSporadic;

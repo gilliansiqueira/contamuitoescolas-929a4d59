@@ -90,7 +90,9 @@ export function buildDailyRows({ allDays, priorSaldo, projected, realized, class
     if (impact > 0) byDate[data].entradaRealizada += impact; else byDate[data].saidaRealizada += Math.abs(impact);
   });
   // Cutoff: último dia com QUALQUER movimento realizado.
+  // Lançamentos do extrato com data futura (agendados) não empurram o corte além de hoje.
   const cutoffIdx = allDays.reduce((last, data, i) => {
+    if (data > todayStr) return last;
     const d = byDate[data];
     if (d && (d.entradaRealizada > 0 || d.saidaRealizada > 0 || d.operacoesReal !== 0 || d.ignorados !== 0)) return i;
     return last;
@@ -116,7 +118,8 @@ export function buildDailyRows({ allDays, priorSaldo, projected, realized, class
     saldoReal += d.entradaRealizada - d.saidaRealizada + d.operacoesReal + d.ignorados;
     if (includesPendingToday) saldoProj += d.entradaRealizada - d.saidaRealizada + d.operacoesReal + d.ignorados + remaining.e - remaining.s + remaining.op;
     else if (!isAfterCutoff) saldoProj += d.entradaRealizada - d.saidaRealizada + d.operacoesReal + d.ignorados;
-    else saldoProj += d.entradaPrevista - d.saidaPrevista + d.operacoesPrev;
+    // Depois do corte, o agendado no extrato conta como previsão do seu dia.
+    else saldoProj += d.entradaPrevista - d.saidaPrevista + d.operacoesPrev + d.entradaRealizada - d.saidaRealizada + d.operacoesReal + d.ignorados;
     return {
       data, entradaPrevista: d.entradaPrevista, entradaRealizada: d.entradaRealizada, saidaPrevista: d.saidaPrevista, saidaRealizada: d.saidaRealizada,
       operacoes, ignorados: d.ignorados, saldoFinal: saldo, saldoFinalPrevisto: saldoPrev, saldoFinalRealizado: saldoReal, saldoFinalProjecao: saldoProj,
