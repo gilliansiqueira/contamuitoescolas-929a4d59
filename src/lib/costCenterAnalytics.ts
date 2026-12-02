@@ -91,3 +91,20 @@ export function obrasEmDestaque(allItems: CCItem[], groups: CCGroup[], mes: stri
   }
   return out.sort((a, b) => b.variacao - a.variacao);
 }
+
+export const SEM_SUBCATEGORIA = 'Não classificado';
+
+/** Chave estável da categoria: sem acento, minúscula, sem sufixos "(R$ …)", "; FORNECEDOR R$ …", "— nota" e códigos "4.11". */
+export function categoriaKey(categoria: string) {
+  return (categoria || '')
+    .toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .split(/\s+—\s+|\s*\(|;/)[0]
+    .replace(/^\d+(\.\d+)*\s+/, '')
+    .replace(/\s+/g, ' ').trim();
+}
+
+/** Subcategoria (Mão de obra, Materiais…) de um lançamento "fornecedor · categoria"; só agrupa, não muda valores. */
+export function subcategoriaDe(descricao: string, mapa: Map<string, string>) {
+  const { categoria } = splitFornecedorCategoria(descricao);
+  return mapa.get(categoriaKey(categoria)) || SEM_SUBCATEGORIA;
+}

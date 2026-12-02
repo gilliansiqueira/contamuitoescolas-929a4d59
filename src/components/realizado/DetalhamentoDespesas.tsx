@@ -26,6 +26,10 @@ import { SingleMonthPicker } from '@/components/SingleMonthPicker';
 import { useMonthSync, useRangeSync } from './SharedMonthContext';
 import { ImportarHistoricoCentros } from './ImportarHistoricoCentros';
 import { AnaliseObras } from './AnaliseObras';
+import { SubcategoriasDialog } from './SubcategoriasDialog';
+import { useExpenseSubcategories } from '@/hooks/useExpenseSubcategories';
+import { useAuth } from '@/hooks/useAuth';
+import { subcategoriaDe, splitFornecedorCategoria } from '@/lib/costCenterAnalytics';
 import { useExpenseDetail, useExpenseDetailConfig, type DetailItem, type DetailTipo } from '@/hooks/useExpenseDetail';
 
 interface Props {
@@ -250,6 +254,9 @@ function DetalhamentoDespesasBase({ schoolId }: Props) {
     pasteImport,
     bulkSaveItems,
   } = useExpenseDetail(schoolId);
+  const { mapa: subMapa, save: saveSub } = useExpenseSubcategories(schoolId);
+  const { isAdmin } = useAuth();
+  const usaSubcategorias = subMapa.size > 0;
 
   const [mesFilter, setMesFilter] = useState('all');
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
@@ -559,6 +566,9 @@ function DetalhamentoDespesasBase({ schoolId }: Props) {
                 <Layers className="w-4 h-4" /> Análise por obra
               </Button>
               <ImportarHistoricoCentros schoolId={schoolId} groups={groups} items={items} />
+              {isAdmin && usaSubcategorias && (
+                <SubcategoriasDialog items={items} mapa={subMapa} onSave={(k, v) => saveSub.mutateAsync({ categoriaKey: k, subcategoria: v })} />
+              )}
               <Button size="sm" variant="outline" className="rounded-xl gap-2" onClick={openSheet}>
                 <Table2 className="w-4 h-4" /> Planilha
               </Button>
@@ -831,7 +841,14 @@ function DetalhamentoDespesasBase({ schoolId }: Props) {
                         )}
 
                         {agrupado ? (
-                          <GroupedDetail key={`${g.id}-${detailTipo}`} items={detailItems} renderItemRow={renderItemRow} />
+                          <GroupedDetail
+                            key={`${g.id}-${detailTipo}`}
+                            items={detailItems}
+                            renderItemRow={renderItemRow}
+                            classify={usaSubcategorias && detailTipo === 'despesa'
+                              ? i => ({ atividade: subcategoriaDe(i.descricao, subMapa), tipo: splitFornecedorCategoria(i.descricao).categoria })
+                              : undefined}
+                          />
                         ) : (
                           <>
                             <GroupChart items={detailItems} />
@@ -1122,9 +1139,12 @@ function AggChart({ data, compact = false }: { data: { name: string; value: numb
 function GroupedDetail({
   items,
   renderItemRow,
+  classify,
 }: {
   items: DetailItem[];
   renderItemRow: (item: DetailItem, showFullLabel?: boolean) => JSX.Element;
+  /** Agrupamento alternativo (ex.: subcategoria → categoria); padrão: atividade → tipo. */
+  classify?: (item: DetailItem) => { atividade: string; tipo: string };
 }) {
   const [openAtiv, setOpenAtiv] = useState<Record<string, boolean>>({});
   const [openTipo, setOpenTipo] = useState<Record<string, boolean>>({});
@@ -1135,8 +1155,8 @@ function GroupedDetail({
       { name: string; total: number; tipos: Map<string, { name: string; total: number; itens: DetailItem[] }> }
     >();
     items.forEach(i => {
-      const { atividade, tipo } = splitDescricao(i.descricao);
-      const atividadeLimpa = cleanActivityName(atividade);
+      const { atividade, tipo } = classify ? classify(i) : splitDescricao(i.descricao);
+      const atividadeLimpa = classify ? atividade : cleanActivityName(atividade);
       const aKey = normKey(atividadeLimpa);
       let a = atividades.get(aKey);
       if (!a) { a = { name: atividadeLimpa, total: 0, tipos: new Map() }; atividades.set(aKey, a); }
@@ -1158,7 +1178,7 @@ function GroupedDetail({
         itens: t.itens.slice().sort((x, y) => x.data.localeCompare(y.data)),
       })).sort((x, y) => y.total - x.total),
     })).sort((x, y) => y.total - x.total);
-  }, [items]);
+  }, [items, classify]);
 
   const chartData = useMemo(
     () => tree.filter(a => a.total > 0).map(a => ({ name: a.name, value: a.total, label: formatCurrency(a.total) })).reverse(),

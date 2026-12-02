@@ -3001,6 +3001,42 @@ export type Database = {
           },
         ]
       }
+      expense_subcategory_map: {
+        Row: {
+          categoria_key: string
+          created_at: string
+          id: string
+          school_id: string
+          subcategoria: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          categoria_key: string
+          created_at?: string
+          id?: string
+          school_id: string
+          subcategoria: string
+          updated_at?: string
+        }
+        Update: {
+          categoria_key?: string
+          created_at?: string
+          id?: string
+          school_id?: string
+          subcategoria?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "expense_subcategory_map_school_id_fkey"
+            columns: ["school_id"]
+            isOneToOne: false
+            referencedRelation: "schools"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       financial_entries: {
         Row: {
           afeta_saldo: boolean

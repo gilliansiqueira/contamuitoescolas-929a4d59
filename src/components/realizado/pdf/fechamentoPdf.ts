@@ -1,6 +1,6 @@
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
-import { topObras, topFornecedores, obraVsEstrutura, obrasEmDestaque, evolucaoCategorias } from '@/lib/costCenterAnalytics';
+import { topObras, topFornecedores, obraVsEstrutura, obrasEmDestaque, evolucaoCategorias, subcategoriaDe } from '@/lib/costCenterAnalytics';
 import { supabase } from '@/integrations/supabase/client';
 import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
@@ -122,11 +122,13 @@ export async function generateFechamentoPdf({ schoolId, selectedMonth, selectedY
   const kpiThresholds = kpiThresholdsRes.data || [];
   const convData = convDataRes.data || [];
   const accounts = accountsRes.data || [];
-  const [{ data: detailCfg }, { data: detailGroupsData }, detailItems] = await Promise.all([
+  const [{ data: detailCfg }, { data: detailGroupsData }, detailItems, { data: subMapRows }] = await Promise.all([
     supabase.from('schools').select('expense_detail_enabled, expense_detail_label').eq('id', schoolId).maybeSingle(),
     supabase.from('expense_detail_groups').select('*').eq('school_id', schoolId).order('sort_order'),
     (async () => { const { fetchAllRows } = await import('@/lib/fetchAll'); return fetchAllRows<any>('expense_detail_items', q => q.eq('school_id', schoolId).order('data')); })(),
+    supabase.from('expense_subcategory_map').select('categoria_key, subcategoria').eq('school_id', schoolId),
   ]);
+  const subMapa = new Map<string, string>((subMapRows || []).map((r: any) => [r.categoria_key, r.subcategoria]));
   const detailGroups = detailGroupsData || [];
   const isCostCenterReport = Boolean(detailCfg?.expense_detail_enabled && detailGroups.length);
 
@@ -484,7 +486,9 @@ export async function generateFechamentoPdf({ schoolId, selectedMonth, selectedY
           obrasEmDestaque(allCc, detailGroups, monthStr).slice(0, 10).map(d => [d.nome, fmtBRL(d.atual), fmtBRL(d.media), `+${pc(d.variacao)}`]));
       }
       for (const r of resumo) {
-        const grouped = groupCostCenterPdfItems(r.its);
+        const grouped = groupCostCenterPdfItems(subMapa.size
+          ? r.its.map((i: any) => (i.tipo === 'receita' ? i : { ...i, descricao: subcategoriaDe(i.descricao, subMapa) }))
+          : r.its);
         const totalMovements = r.rec + r.desp;
         ensureSpace(48);
         pdf.setFillColor(240, 253, 250);
