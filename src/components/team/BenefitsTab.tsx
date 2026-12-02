@@ -20,8 +20,8 @@ interface Def { external_id: string; nome_folha: string | null; chave_pix?: stri
 interface Mon { month: string; dias_uteis: number | null; vt_diario: number; liquidos: Record<string, number>; ausencias_override?: Record<string, AbsenceOverride> }
 
 export function BenefitsTab() {
-  const { isSuperAdmin } = useAuth();
-  const canEdit = !!isSuperAdmin;
+  const { canManageTeamTime } = useAuth();
+  const canEdit = !!canManageTeamTime;
   const qc = useQueryClient();
   const [mes, setMes] = useState(curMonth());
   const mesFaltas = previousMonth(mes);

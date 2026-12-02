@@ -61,12 +61,12 @@ Deno.serve(async (req) => {
   const url = Deno.env.get("SUPABASE_URL")!;
   const admin = createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 
-  // Somente super_admin (validado no servidor com o token da sessão).
+  // Somente super_admin ou permissão ponto_manage (validado no servidor com o token da sessão).
   const auth = req.headers.get("Authorization") ?? "";
   const userClient = createClient(url, Deno.env.get("SUPABASE_ANON_KEY")!, { global: { headers: { Authorization: auth } } });
   const { data: u } = await userClient.auth.getUser();
   if (!u?.user) return json({ error: "Não autenticado." }, 401);
-  const { data: isSuper } = await userClient.rpc("is_super_admin");
+  const { data: isSuper } = await userClient.rpc("can_manage_team_time");
   if (!isSuper) return json({ error: "Acesso restrito." }, 403);
 
   const body = await req.json().catch(() => ({})) as Row;

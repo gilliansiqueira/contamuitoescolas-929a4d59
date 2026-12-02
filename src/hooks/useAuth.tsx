@@ -33,6 +33,8 @@ interface AuthContextValue {
   isAdminAll: boolean;
   /** Pode ver o Ponto da Equipe (super admin ou permissão ponto_view). */
   canViewTeamTime: boolean;
+  /** Pode alterar Ponto, Benefícios e folha (super admin ou permissão ponto_manage). */
+  canManageTeamTime: boolean;
   /** Gestão delegada da equipe, sem privilégios de proprietária. */
   canManageCollaborators: boolean;
   /** Vê os acessos dos clientes (super admin ou permissão client_logins_view). */
@@ -177,6 +179,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         isSuperAdmin: profile?.role === 'super_admin',
         isAdminAll: (profile?.role === 'admin' || profile?.role === 'super_admin') && profile?.admin_scope !== 'list',
         canViewTeamTime: profile?.role === 'super_admin' || !!profile?.permissions?.includes('ponto_view'),
+        canManageTeamTime: profile?.role === 'super_admin' || !!profile?.permissions?.includes('ponto_manage'),
         canManageCollaborators: profile?.role === 'super_admin' || (profile?.role === 'admin' && !!profile.permissions.includes('collaborators_manage')),
         canViewClientLogins: profile?.role === 'super_admin' || (profile?.role === 'admin' && !!profile.permissions.includes('client_logins_view')),
         accessibleSchoolIds,

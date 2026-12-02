@@ -8984,6 +8984,10 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: boolean
       }
+      can_manage_team_time: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
       can_oversee_team: { Args: Record<PropertyKey, never>; Returns: boolean }
       can_see_school: { Args: { _school_id: string }; Returns: boolean }
       can_use_mgmt_tasks: { Args: Record<PropertyKey, never>; Returns: boolean }

@@ -86,7 +86,7 @@ type CardKey = 'all' | 'pendencias' | 'devidas' | 'extras' | 'faltas' | 'incompl
 type Mode = 'hoje' | 'mes';
 
 export function TeamTimePanel() {
-  const { isSuperAdmin, canViewTeamTime } = useAuth();
+  const { canManageTeamTime: isSuperAdmin, canViewTeamTime } = useAuth();
   const today = spToday();
   const [mode, setMode] = useState<Mode>('hoje');
   const [date, setDate] = useState(today);

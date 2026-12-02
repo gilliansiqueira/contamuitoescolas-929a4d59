@@ -1016,6 +1016,13 @@
       "when": 1796215918932,
       "tag": "0144_benefits_absence_override_pix",
       "breakpoints": true
+    },
+    {
+      "idx": 145,
+      "version": "7",
+      "when": 1796216553202,
+      "tag": "0145_team_time_manage_permission",
+      "breakpoints": true
     }
   ]
 }

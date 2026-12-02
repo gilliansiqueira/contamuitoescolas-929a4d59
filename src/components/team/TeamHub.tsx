@@ -21,7 +21,7 @@ const db = supabase as any;
 interface Props { schools: { id: string; nome: string }[]; people: Person[]; rows: PortfolioRow[]; canViewTeamTime: boolean }
 
 export function TeamHub({ schools, people, rows, canViewTeamTime }: Props) {
-  const { isSuperAdmin } = useAuth() as any;
+  const { isSuperAdmin, canManageTeamTime } = useAuth() as any;
   const def = canViewTeamTime ? 'ponto' : 'usuarios';
   return (
     <Tabs defaultValue={def} className="space-y-4">
@@ -31,7 +31,7 @@ export function TeamHub({ schools, people, rows, canViewTeamTime }: Props) {
         {canViewTeamTime && <TabsTrigger value="beneficios">Benefícios e holerites</TabsTrigger>}
         <TabsTrigger value="usuarios">Usuários e carteiras</TabsTrigger>
         <TabsTrigger value="meudia">Meu Dia, pedidos e avisos</TabsTrigger>
-        {isSuperAdmin && <TabsTrigger value="acompanhamento">Acompanhamento</TabsTrigger>}
+        {canManageTeamTime && <TabsTrigger value="acompanhamento">Acompanhamento</TabsTrigger>}
       </TabsList>
       {canViewTeamTime && <TabsContent value="ponto"><TeamTimePanel /></TabsContent>}
       {canViewTeamTime && <TabsContent value="beneficios"><BenefitsTab /></TabsContent>}
@@ -42,7 +42,7 @@ export function TeamHub({ schools, people, rows, canViewTeamTime }: Props) {
           <Suspense fallback={<p className="text-sm text-muted-foreground">Carregando…</p>}><UsersConfig /></Suspense>
         </section>
       </TabsContent>
-      {isSuperAdmin && <TabsContent value="acompanhamento"><TeamActivityTab people={people} /></TabsContent>}
+      {canManageTeamTime && <TabsContent value="acompanhamento"><TeamActivityTab people={people} /></TabsContent>}
       <TabsContent value="meudia" className="space-y-5">
         <DailyTaskTemplates schools={schools} canEdit={!!isSuperAdmin} />
         <section className="rounded-lg border border-border bg-card p-3.5"><ClientRequestsList schools={schools} people={people} /></section>

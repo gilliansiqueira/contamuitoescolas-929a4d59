@@ -27,7 +27,7 @@ const parseVal = (k: PayrollKey, s: string): number | null => {
 };
 
 export function PayrollSheetButton() {
-  const { isSuperAdmin } = useAuth();
+  const { canManageTeamTime: isSuperAdmin } = useAuth();
   const [open, setOpen] = useState(false);
   return (
     <Dialog open={open} onOpenChange={setOpen}>
