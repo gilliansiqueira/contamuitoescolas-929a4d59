@@ -27,3 +27,16 @@ describe('batidas corrigidas na plataforma', () => {
     expect(parsePunches('8:00 12:00')).toEqual(['08:00', '12:00']);
   });
 });
+
+import { suggestPunchesFromReason as sug } from '@/lib/teamTime/schedule';
+describe('sugestão pelas justificativas da Gisley', () => {
+  it.each([
+    [['08:58', '12:36', '18:57'], 'esqueci de bater a volta do almoço 13h36', ['08:58', '12:36', '13:36', '18:57']],
+    [['09:04', '14:35', '18:59'], 'esqueci de bater a volta do almoço 15h35', ['09:04', '14:35', '15:35', '18:59']],
+    [['09:05', '13:19', '14:20'], 'esqueci de bater a saída 18h55', ['09:05', '13:19', '14:20', '18:55']],
+    [['09:05', '15:12', '19:14'], 'esqueci de bater volta do almoço 16:12', ['09:05', '15:12', '16:12', '19:14']],
+    [['08:58', '12:14', '13:17'], 'esqueci de bater a saída 18h45', ['08:58', '12:14', '13:17', '18:45']],
+    [['13:16', '14:16', '19:03'], 'esqueci de bater a entrada 9h05', ['09:05', '13:16', '14:16', '19:03']],
+  ])('%s + "%s"', (m, motivo, esperado) => expect(sug(m, motivo)).toEqual(esperado));
+  it('motivo sem horário não sugere', () => expect(sug(['08:00', '12:00', '13:00'], 'atestado médico')).toBeNull());
+});

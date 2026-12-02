@@ -1,4 +1,4 @@
-import { parsePunches, parseSchedule, sameAsOriginal } from '@/lib/teamTime/schedule';
+import { parsePunches, parseSchedule, sameAsOriginal, suggestPunchesFromReason } from '@/lib/teamTime/schedule';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import type { TeamDaily } from '@/hooks/useTeamTime';
 import { Fragment, useMemo, useState, type ReactNode } from 'react';
@@ -506,14 +506,19 @@ function JustificationsTab({ data, month, canEdit }: { data: TeamTimeData; month
       {just.isLoading ? <p className="text-xs text-muted-foreground">Carregando…</p> : !list.length ? <p className="rounded-md bg-muted/40 p-3 text-[11px] text-muted-foreground">{st === 'pendente' ? 'Nenhuma justificativa pendente. Tudo revisado!' : 'Nenhuma justificativa neste filtro.'}</p> :
       <div className="space-y-2">{list.map(j => {
         const d = data.daily.find(x => x.employee_external_id === j.employee_external_id && x.dia === j.dia);
+        const nm = nameBy.get(j.employee_external_id) ?? '';
+        const sug = d && !d.corrigido ? suggestPunchesFromReason(d.marcacoes, j.motivo) : null;
         return <div key={j.id} className="rounded-lg border border-border bg-card p-3 text-xs">
           <div className="flex flex-wrap items-center gap-2"><strong>{nameBy.get(j.employee_external_id) ?? j.employee_external_id}</strong><span className="text-muted-foreground">{fmtDate(j.dia)}</span><span className={`rounded-full border px-2 py-0.5 text-[10px] font-medium ${ST[j.status]}`}>{j.status === 'pendente' ? 'Pendente' : j.status === 'aceita' ? 'Aceita' : 'Recusada'}</span>
             <span className="text-[11px] text-muted-foreground">Batidas: {d?.marcacoes?.length ? d.marcacoes.join(' · ') : 'nenhuma'}</span></div>
           <p className="mt-1 whitespace-pre-wrap">{j.motivo}</p>
           {canEdit && user && <div className="mt-2 flex gap-2">
-            {j.status !== 'aceita' && <Button size="sm" variant="outline" className="h-7 text-[11px]" onClick={() => act(j.id, 'aceita')}>Aceitar</Button>}
-            {j.status !== 'aceita' && d && <CorrigirBatidas d={d} nome={nameBy.get(j.employee_external_id) ?? ''} label="Aceitar e corrigir batidas" className="h-7 border border-primary/40 px-2 text-[11px] text-primary" onSaved={() => act(j.id, 'aceita')} />}
-            {j.status === 'aceita' && d && <CorrigirBatidas d={d} nome={nameBy.get(j.employee_external_id) ?? ''} className="h-7 px-2 text-[11px] text-primary" />}
+            {j.status !== 'aceita' && (sug && d
+              ? <><CorrigirBatidas d={d} nome={nm} label="Aceitar" initial={sug} className="h-7 border border-primary/40 px-2 text-[11px] text-primary" onSaved={() => act(j.id, 'aceita')} />
+                  <Button size="sm" variant="ghost" className="h-7 text-[11px]" onClick={() => act(j.id, 'aceita')}>Aceitar sem corrigir</Button></>
+              : <><Button size="sm" variant="outline" className="h-7 text-[11px]" onClick={() => act(j.id, 'aceita')}>Aceitar</Button>
+                  {d && <CorrigirBatidas d={d} nome={nm} label="Aceitar e corrigir batidas" className="h-7 border border-primary/40 px-2 text-[11px] text-primary" onSaved={() => act(j.id, 'aceita')} />}</>)}
+            {j.status === 'aceita' && d && <CorrigirBatidas d={d} nome={nm} initial={sug} className="h-7 px-2 text-[11px] text-primary" />}
             {j.status !== 'recusada' && <Button size="sm" variant="outline" className="h-7 text-[11px]" onClick={() => act(j.id, 'recusada')}>Recusar</Button>}
             {j.status !== 'pendente' && <Button size="sm" variant="ghost" className="h-7 text-[11px]" onClick={() => act(j.id, 'pendente')}>Voltar para pendente</Button>}
           </div>}
@@ -523,7 +528,7 @@ function JustificationsTab({ data, month, canEdit }: { data: TeamTimeData; month
   );
 }
 
-function CorrigirBatidas({ d, nome, label = 'Corrigir batidas', onSaved, className }: { d: TeamDaily; nome: string; label?: string; onSaved?: () => void; className?: string }) {
+function CorrigirBatidas({ d, nome, label = 'Corrigir batidas', onSaved, className, initial }: { d: TeamDaily; nome: string; label?: string; onSaved?: () => void; className?: string; initial?: string[] | null }) {
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
   const [txt, setTxt] = useState('');
@@ -541,7 +546,7 @@ function CorrigirBatidas({ d, nome, label = 'Corrigir batidas', onSaved, classNa
     qc.invalidateQueries({ queryKey: ['team-time'] });
   };
   return (
-    <Popover open={open} onOpenChange={o => { setOpen(o); if (o) setTxt((d.marcacoes ?? []).join(' ')); }}>
+    <Popover open={open} onOpenChange={o => { setOpen(o); if (o) setTxt((initial ?? d.marcacoes ?? []).join(' ')); }}>
       <PopoverTrigger asChild>
         <Button size="sm" variant="ghost" className={className ?? 'h-5 px-1.5 text-[10px] text-primary'} onClick={ev => ev.stopPropagation()} aria-label={`${label} de ${nome} em ${d.dia}`}>{label}</Button>
       </PopoverTrigger>

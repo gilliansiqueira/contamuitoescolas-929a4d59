@@ -70,3 +70,12 @@ export function applyCorrectedPunches(d: TeamDaily, corrected: string[], overrid
 export function sameAsOriginal(d: TeamDaily): boolean {
   return !!d.corrigido && (d.batidas_originais ?? []).join(' ') === (d.marcacoes ?? []).join(' ');
 }
+
+/** Sugere as batidas do dia a partir do horário escrito na justificativa (ex.: "13h36", "16:12"); null se não fechar em pares crescentes. */
+export function suggestPunchesFromReason(marcacoes: string[] | null | undefined, motivo: string | null | undefined): string[] | null {
+  const found = [...(motivo ?? '').matchAll(/\b(\d{1,2})\s*(?:h|:)\s*(\d{2})\b/gi)]
+    .map(m => ({ h: Number(m[1]), m: Number(m[2]) })).filter(x => x.h < 24 && x.m < 60).map(x => hhmm(x.h * 60 + x.m));
+  if (!found.length) return null;
+  const all = [...new Set([...(marcacoes ?? []).filter(t => RE.test(t)).map(t => hhmm(toMin(t))), ...found])].sort((a, b) => toMin(a) - toMin(b));
+  return pairsMinutes(all) != null ? all : null;
+}
