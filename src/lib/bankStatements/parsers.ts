@@ -432,7 +432,17 @@ export function parseBankTemplate(rows: unknown[][]): BankParseResult | null {
 
 export function parseXLSX(buffer: ArrayBuffer): BankParseResult {
   const wb = XLSX.read(buffer, { type: 'array', cellDates: true });
-  const rows = XLSX.utils.sheet_to_json<(string | number)[]>(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: false, defval: '' });
+  // Datas reais viram dd/mm/aaaa: alguns bancos (ex.: C6) salvam o formato americano mm-dd-yy.
+  const rowsRaw = XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: true, defval: '' });
+  const rowsTxt = XLSX.utils.sheet_to_json<(string | number)[]>(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: false, defval: '' });
+  const rows = rowsTxt.map((r, i) => r.map((c, j) => {
+    const v = rowsRaw[i]?.[j];
+    if (v instanceof Date && !isNaN(v.getTime())) {
+      const d = new Date(v.getTime() + 12 * 3600e3);
+      return `${String(d.getUTCDate()).padStart(2, '0')}/${String(d.getUTCMonth() + 1).padStart(2, '0')}/${d.getUTCFullYear()}`;
+    }
+    return c;
+  }));
   const tpl = parseBankTemplate(XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: true, defval: '' }));
   const cf = parseCashFlowSheet(XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: true, defval: '' }));
   if (cf) return cf;
