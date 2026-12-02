@@ -1,4 +1,6 @@
 # Roadmap
+- [x] Manaus Centro: remover lote Stone incorreto, proteger leitura e conferir Sicredi na tela (R$ 8.337,80); 25 testes passaram.
+- [ ] Manaus Centro: conferir diferença separada de R$ 3.521,48 no Bradesco — aguarda extrato encerrado até a data atual; OFX recebido termina em 14/12/2026.
 - [x] Farmácia Magistral: ícones nos indicadores
 - [x] Farmácia Magistral: CMV de out/2026 (Loja, Veterinária, Total, % sobre vendas)
 - [x] Farmácia Magistral: aba "Despesas por área" com Atendimento/Laboratório/Administrativo/Comercial

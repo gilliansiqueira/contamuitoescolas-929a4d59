@@ -3,7 +3,8 @@ import { applyStartCut } from './start.ts';
 import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors';
 import { z } from 'npm:zod@3.23.8';
 import { checkStatementIdentity, resolveHolder, IdentityMismatchError } from '../_shared/bankIdentity.ts';
-import { readIdentity } from './header.ts';
+import { readIdentity, checkFileReading } from './header.ts';
+import { bankReadingIssue } from '../_shared/bankReadingGuard.ts';
 
 const response = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
 const schema = z.object({ schoolId: z.string().uuid(), accountId: z.string().uuid(), action: z.enum(['validate', 'confirm']), hash: z.string().regex(/^[a-f0-9]{64}$/), metadata: z.record(z.unknown()).optional(), rows: z.array(z.record(z.unknown())).max(20000).optional(), links: z.array(z.object({ id: z.string().uuid(), bankRef: z.string().max(255), replace: z.boolean().optional(), expectedBankRef: z.string().max(255).optional() })).max(20000).optional() });
@@ -37,6 +38,10 @@ Deno.serve(async req => {
     if (digest !== input.hash) return response({ error: 'Arquivo mudou após a conferência. Selecione novamente.' }, 409);
     const ext = file.name.split('.').pop()?.toLowerCase() ?? '';
     if (!['ofx', 'csv', 'txt', 'xlsx', 'xls', 'pdf'].includes(ext)) return response({ error: 'Formato não suportado.' }, 400);
+    try { await checkFileReading(ext, bytes); }
+    catch (error) { return response({ error: error instanceof Error ? error.message : 'Não foi possível conferir a leitura do arquivo.' }, 422); }
+    const readingIssue = bankReadingIssue([], input.rows ?? []);
+    if (readingIssue) return response({ error: readingIssue }, 422);
     // Liberação pontual por empresa (school_features.extrato_sem_trava): não compara a conta do arquivo; importa só com aviso.
     const { data: noGuard } = await admin.from('school_features').select('enabled').eq('school_id', input.schoolId).eq('feature_key', 'extrato_sem_trava').eq('enabled', true).maybeSingle();
     const identity = noGuard ? undefined : await readIdentity(ext, bytes);

@@ -162,7 +162,7 @@ export function BankAccountsImports({ schoolId, accounts, txs = [], onViewAuto }
       let localCheck;
       try { localCheck = checkStatementIdentity(result.identity, registered(selected), schoolId); }
       catch (e) { throw new Error(`Destino: ${selected.nome} (empresa selecionada). ${e instanceof Error ? e.message : 'Identidade incompatível.'}`); }
-      const server = await serverValidate(file, hash, 'validate', { schoolId, accountId });
+      const server = await serverValidate(file, hash, 'validate', { schoolId, accountId }, { rows: result.transactions });
       if (!generation.current.current(run)) return;
       const identityWarnings: string[] = Array.isArray(server?.warnings) ? server.warnings : localCheck.warnings;
       result.avisos = [...result.avisos, ...identityWarnings.filter(w => !result.avisos.includes(w))];

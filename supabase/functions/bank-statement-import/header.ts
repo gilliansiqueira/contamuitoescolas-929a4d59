@@ -1,4 +1,20 @@
 import { headerIdentity, decodeBankText, pdfItemsToLines, type StatementIdentity } from '../_shared/bankIdentity.ts';
+import { assertBankReading } from '../_shared/bankReadingGuard.ts';
+
+/** File type is checked from content, independently of filename and identity escape hatches. */
+export async function checkFileReading(ext: string, bytes: Uint8Array): Promise<void> {
+  if (ext === 'csv' || ext === 'txt') {
+    assertBankReading(decodeBankText(bytes).split(/\r?\n/).slice(0, 30).map(line => line.split(/[;\t,]/)));
+  } else if (ext === 'xlsx' || ext === 'xls') {
+    const XLSX = await import('npm:xlsx@0.18.5');
+    const wb = XLSX.read(bytes, { type: 'array' });
+    const sheet = wb.Sheets[wb.SheetNames[0]];
+    if (sheet) assertBankReading(XLSX.utils.sheet_to_json<unknown[]>(sheet, { header: 1, raw: true, defval: '' }));
+  } else if (ext === 'pdf') {
+    const text = await pdfHeaderText(bytes);
+    if (text) assertBankReading(text.split(/\r?\n/).map(line => line.split(/\s{2,}|[;\t]/)));
+  }
+}
 
 /** Independent server reading of the PDF header (first page only). Any failure = inconclusive, never a block. */
 export async function pdfHeaderText(bytes: Uint8Array): Promise<string | undefined> {

@@ -8,6 +8,7 @@ import * as XLSX from 'xlsx';
 import { headerIdentity, resolveBankCode, normalizeAccount, type RegisteredIdentity, type StatementIdentity } from './identity';
 export { decodeBankText } from './identity';
 import { decodeBankText } from './identity';
+import { assertBankReading } from '../../../supabase/functions/_shared/bankReadingGuard';
 
 export interface ParsedBankTx {
   data: string; // YYYY-MM-DD
@@ -69,7 +70,7 @@ export function parseBRNumber(v: string | number): number {
   if (/^\(.*\)$/.test(str)) { neg = true; str = str.slice(1, -1); }
   if (/[-]$/.test(str)) { neg = true; str = str.slice(0, -1); }
   if (/[DC]$/i.test(str)) { if (/D$/i.test(str)) neg = true; str = str.slice(0, -1); }
-  if (/,\d{1,2}$/.test(str)) str = str.replace(/\./g, '').replace(',', '.');
+  if (/,\d+$/.test(str)) str = str.replace(/\./g, '').replace(',', '.');
   else str = str.replace(/,/g, '');
   const n = parseFloat(str);
   if (isNaN(n)) return 0;
@@ -89,6 +90,7 @@ const avisoBloqueados = (n: number, total: number) => n
   : [];
 
 function finish(formato: BankParseResult['formato'], txs: ParsedBankTx[], extra: Partial<BankParseResult> = {}): BankParseResult {
+  assertBankReading([], txs);
   const dates = txs.map(t => t.data).sort();
   return { formato, periodoInicio: dates[0], periodoFim: dates[dates.length - 1], transactions: txs, avisos: [], ...extra };
 }
@@ -353,6 +355,7 @@ export function parseCashFlowSheet(rows: unknown[][]): BankParseResult | null {
 }
 
 export function parseCSV(content: string): BankParseResult {
+  assertBankReading(content.split(/\r?\n/).slice(0, 30).map(line => line.split(/[;\t,]/)));
   const bb = parseBancoDoBrasilCSV(content);
   if (bb) return finish('csv', bb, { banco: 'Banco do Brasil' });
   const wb = XLSX.read(content, { type: 'string', raw: true });
@@ -434,6 +437,7 @@ export function parseXLSX(buffer: ArrayBuffer): BankParseResult {
   const wb = XLSX.read(buffer, { type: 'array', cellDates: true });
   // Datas reais viram dd/mm/aaaa: alguns bancos (ex.: C6) salvam o formato americano mm-dd-yy.
   const rowsRaw = XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: true, defval: '' });
+  assertBankReading(rowsRaw);
   const rowsTxt = XLSX.utils.sheet_to_json<(string | number)[]>(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: false, defval: '' });
   const rows = rowsTxt.map((r, i) => r.map((c, j) => {
     const v = rowsRaw[i]?.[j];
@@ -1316,6 +1320,7 @@ export async function parseBankFile(file: File): Promise<BankParseResult> {
   if (name.endsWith('.pdf')) {
     const buffer = await file.arrayBuffer();
     const lines = await readPdfLines(buffer.slice(0));
+    assertBankReading(lines.map(line => line.split(/\s{2,}|[;\t]/)));
     const withIdentity = (result: BankParseResult) => ({ ...result, identity: headerIdentity(lines.join('\n')) });
     // PDF "print da tela"/foto não tem camada de texto: nada é legível e a conferência
     // ficaria vazia sem explicação. Avisamos o que enviar no lugar.
