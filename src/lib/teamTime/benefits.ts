@@ -36,3 +36,18 @@ export function computeBenefits(i: BenefitInput) {
   const pix = cents((i.liquido ?? 0) + vr + (i.vtCartao ? 0 : vt));
   return { dias, vr, vt, pix };
 }
+
+/** Mês anterior (YYYY-MM): as faltas dele descontam os benefícios pagos em `mes`. */
+export function previousMonth(mes: string): string {
+  const [y, m] = mes.split('-').map(Number);
+  return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`;
+}
+
+export interface AbsenceOverride { faltas?: number | null; atestados?: number | null }
+/** Faltas/atestados do Ponto, trocados pelo valor ajustado à mão quando houver. */
+export function effectiveAbsences(ponto: { faltas: number; atestados: number }, ov?: AbsenceOverride | null) {
+  return {
+    faltas: ov?.faltas ?? ponto.faltas,
+    atestados: ov?.atestados ?? ponto.atestados,
+  };
+}

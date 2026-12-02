@@ -8254,6 +8254,7 @@ export type Database = {
       }
       team_benefit_month: {
         Row: {
+          ausencias_override: NonNullable<Json>
           dias_uteis: number | null
           liquidos: NonNullable<Json>
           month: string
@@ -8262,6 +8263,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          ausencias_override?: NonNullable<Json>
           dias_uteis?: number | null
           liquidos?: NonNullable<Json>
           month: string
@@ -8269,6 +8271,7 @@ export type Database = {
           vt_diario?: number
         }
         Update: {
+          ausencias_override?: NonNullable<Json>
           dias_uteis?: number | null
           liquidos?: NonNullable<Json>
           month?: string
@@ -8279,6 +8282,7 @@ export type Database = {
       }
       team_payroll_defaults: {
         Row: {
+          chave_pix: string | null
           codigo_folha: number | null
           external_id: string
           nome_folha: string | null
@@ -8291,6 +8295,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          chave_pix?: string | null
           codigo_folha?: number | null
           external_id: string
           nome_folha?: string | null
@@ -8302,6 +8307,7 @@ export type Database = {
           vt_cartao?: boolean
         }
         Update: {
+          chave_pix?: string | null
           codigo_folha?: number | null
           external_id?: string
           nome_folha?: string | null
