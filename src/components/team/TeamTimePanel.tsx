@@ -1,4 +1,6 @@
-import { parseSchedule } from '@/lib/teamTime/schedule';
+import { parsePunches, parseSchedule, sameAsOriginal } from '@/lib/teamTime/schedule';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import type { TeamDaily } from '@/hooks/useTeamTime';
 import { Fragment, useMemo, useState, type ReactNode } from 'react';
 import { isNationalHoliday } from '@/lib/teamTime/holidays';
 import { useAuth } from '@/hooks/useAuth';
@@ -364,7 +366,7 @@ function Content({ data, mode, start, end, card, setCard, who, setWho, sit, setS
                         const s = diaSit({ d, c, occ: occKey.get(`${r.e.external_id}|${d.dia}`) ?? [] });
                         return (
                           <tr key={d.dia} className="bg-muted/20 text-[11px]">
-                            <td className="whitespace-nowrap px-3 py-1.5 pl-7"><strong>{fmtDate(d.dia)}</strong></td>
+                            <td className="whitespace-nowrap px-3 py-1.5 pl-7"><span className="inline-flex items-center gap-1.5"><strong>{fmtDate(d.dia)}</strong>{d.corrigido && <span title={`Original do PontoFopag: ${d.batidas_originais?.length ? d.batidas_originais.join(' · ') : 'nenhuma batida'}`} className={`rounded-full border px-1.5 py-0.5 text-[9px] font-medium ${sameAsOriginal(d) ? 'border-success/30 bg-success/10 text-success' : 'border-info/30 bg-info/10 text-info'}`}>{sameAsOriginal(d) ? 'Já igual no PontoFopag' : 'Corrigido na plataforma'}</span>}{canEdit && <CorrigirBatidas d={d} nome={r.e.nome} />}</span></td>
                             <td className="px-3 py-1.5"><BatidasCelula previsto={d.horario_previsto ?? r.e.horario_previsto} marcacoes={d.marcacoes} emAndamento={c.emAndamento} /></td>
                             <td className="px-3 py-1.5 text-right">{c.emAndamento ? '—' : d.horas_trabalhadas || '—'}</td>
                             <td className="px-3 py-1.5 text-right text-info">{c.extraMin ? `+${minToHhmm(c.extraMin)}` : '—'}</td>
@@ -510,11 +512,49 @@ function JustificationsTab({ data, month, canEdit }: { data: TeamTimeData; month
           <p className="mt-1 whitespace-pre-wrap">{j.motivo}</p>
           {canEdit && user && <div className="mt-2 flex gap-2">
             {j.status !== 'aceita' && <Button size="sm" variant="outline" className="h-7 text-[11px]" onClick={() => act(j.id, 'aceita')}>Aceitar</Button>}
+            {j.status !== 'aceita' && d && <CorrigirBatidas d={d} nome={nameBy.get(j.employee_external_id) ?? ''} label="Aceitar e corrigir batidas" className="h-7 border border-primary/40 px-2 text-[11px] text-primary" onSaved={() => act(j.id, 'aceita')} />}
+            {j.status === 'aceita' && d && <CorrigirBatidas d={d} nome={nameBy.get(j.employee_external_id) ?? ''} className="h-7 px-2 text-[11px] text-primary" />}
             {j.status !== 'recusada' && <Button size="sm" variant="outline" className="h-7 text-[11px]" onClick={() => act(j.id, 'recusada')}>Recusar</Button>}
             {j.status !== 'pendente' && <Button size="sm" variant="ghost" className="h-7 text-[11px]" onClick={() => act(j.id, 'pendente')}>Voltar para pendente</Button>}
           </div>}
         </div>;
       })}</div>}
     </section>
+  );
+}
+
+function CorrigirBatidas({ d, nome, label = 'Corrigir batidas', onSaved, className }: { d: TeamDaily; nome: string; label?: string; onSaved?: () => void; className?: string }) {
+  const qc = useQueryClient();
+  const [open, setOpen] = useState(false);
+  const [txt, setTxt] = useState('');
+  const [saving, setSaving] = useState(false);
+  const original = d.corrigido ? (d.batidas_originais ?? []) : (d.marcacoes ?? []);
+  const save = async (value: string[] | null) => {
+    setSaving(true);
+    const { error } = await (supabase as any).from('team_time_daily_overrides')
+      .upsert({ employee_external_id: d.employee_external_id, dia: d.dia, batidas_corrigidas: value, updated_at: new Date().toISOString() }, { onConflict: 'employee_external_id,dia' });
+    setSaving(false);
+    if (error) { toast.error('Não foi possível salvar.'); return; }
+    toast.success(value ? 'Batidas corrigidas: horas do dia recalculadas.' : 'Voltou às batidas do PontoFopag.');
+    setOpen(false);
+    if (value) onSaved?.();
+    qc.invalidateQueries({ queryKey: ['team-time'] });
+  };
+  return (
+    <Popover open={open} onOpenChange={o => { setOpen(o); if (o) setTxt((d.marcacoes ?? []).join(' ')); }}>
+      <PopoverTrigger asChild>
+        <Button size="sm" variant="ghost" className={className ?? 'h-5 px-1.5 text-[10px] text-primary'} onClick={ev => ev.stopPropagation()} aria-label={`${label} de ${nome} em ${d.dia}`}>{label}</Button>
+      </PopoverTrigger>
+      <PopoverContent className="w-80 space-y-2 text-xs" onClick={ev => ev.stopPropagation()}>
+        <p className="font-medium">{nome} — {d.dia.split('-').reverse().join('/')}</p>
+        <p className="text-muted-foreground">PontoFopag: {original.length ? original.join(' · ') : 'nenhuma batida'}</p>
+        <Input aria-label="Batidas corrigidas" value={txt} onChange={e => setTxt(e.target.value)} placeholder="08:00 12:00 13:00 17:00" className="h-8 text-xs" />
+        <p className="text-[10px] text-muted-foreground">Horários em ordem, separados por espaço. A correção vale só aqui; ajuste depois no PontoFopag.</p>
+        <div className="flex justify-between gap-2">
+          {d.corrigido ? <Button size="sm" variant="outline" className="h-7 text-xs" disabled={saving} onClick={() => save(null)}><Undo2 className="mr-1 h-3 w-3" />Voltar ao original</Button> : <span />}
+          <Button size="sm" className="h-7 text-xs" disabled={saving} onClick={() => { const p = parsePunches(txt); if (!p) { toast.error('Use horários em ordem crescente, ex.: 08:00 12:00 13:00 17:00'); return; } save(p); }}>{saving && <Loader2 className="mr-1 h-3 w-3 animate-spin" />}Salvar</Button>
+        </div>
+      </PopoverContent>
+    </Popover>
   );
 }

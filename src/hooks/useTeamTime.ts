@@ -7,7 +7,7 @@ export type TeamSituacao = 'regular' | 'atraso' | 'sem_marcacao' | 'incompleta' 
 
 export interface TeamEmployee { external_id: string; matricula: string | null; nome: string; horario_previsto: string | null; ativo: boolean; oculto?: boolean; user_id?: string | null; desligado_em?: string | null; horario_override?: string | null }
 export interface TeamJustification { id: string; employee_external_id: string; dia: string; motivo: string; status: 'pendente' | 'aceita' | 'recusada'; created_at: string }
-export interface TeamDaily { employee_external_id: string; dia: string; horario_previsto: string | null; primeira_marcacao: string | null; ultima_marcacao: string | null; marcacoes?: string[]; horas_trabalhadas: string | null; horas_extras: string | null; situacao: TeamSituacao; ocorrencia: string | null; synced_at: string }
+export interface TeamDaily { employee_external_id: string; dia: string; horario_previsto: string | null; primeira_marcacao: string | null; ultima_marcacao: string | null; marcacoes?: string[]; horas_trabalhadas: string | null; horas_extras: string | null; situacao: TeamSituacao; ocorrencia: string | null; synced_at: string; batidas_originais?: string[]; corrigido?: boolean }
 export interface TeamOccurrence { external_key: string; employee_external_id: string; dia: string; tipo: string; descricao: string | null; origem: string }
 export interface TeamHourBank { employee_external_id: string; competencia: string; saldo: string | null; saldo_minutos: number | null }
 export interface TeamSyncRun { id: string; status: 'running' | 'success' | 'error' | 'not_configured'; started_at: string; finished_at: string | null; message: string | null }
@@ -46,9 +46,10 @@ export function useTeamTime(month: string, enabled: boolean, monthTo?: string) {
         db.from('team_time_hour_bank').select('employee_external_id,competencia,saldo,saldo_minutos').in('competencia', meses),
         db.from('team_time_sync_runs').select('id,status,started_at,finished_at,message').order('started_at', { ascending: false }).limit(1),
         db.from('team_time_sync_runs').select('id,status,started_at,finished_at,message').eq('status', 'success').order('started_at', { ascending: false }).limit(1),
-        db.from('team_time_daily_overrides').select('employee_external_id,dia,batidas_ignoradas').gte('dia', start).lte('dia', end),
+        db.from('team_time_daily_overrides').select('employee_external_id,dia,batidas_ignoradas,batidas_corrigidas').gte('dia', start).lte('dia', end),
       ]);
       const ign = new Map<string, string[]>(((ig.data ?? []) as any[]).map(x => [`${x.employee_external_id}|${x.dia}`, x.batidas_ignoradas]));
+      const cor = new Map<string, string[]>(((ig.data ?? []) as any[]).filter(x => x.batidas_corrigidas?.length).map(x => [`${x.employee_external_id}|${x.dia}`, x.batidas_corrigidas]));
       const err = [e, d, o, b, r, s].find(x => x.error)?.error;
       if (err) throw err;
       // Desligadas antes do período somem; dias a partir do desligamento não contam.
@@ -57,7 +58,7 @@ export function useTeamTime(month: string, enabled: boolean, monthTo?: string) {
       const cut = new Map(all.map(x => [x.external_id, x.desligado_em ?? null]));
       const ovr = new Map(all.map(x => [x.external_id, x.horario_override ?? null]));
       const keep = (x: { employee_external_id: string; dia?: string }) => vis.has(x.employee_external_id) && beforeTermination(x.dia, cut.get(x.employee_external_id));
-      return { employees: all.filter(x => !x.oculto), hidden: all.filter(x => x.oculto), daily: (d.data ?? []).filter(keep).map((x: TeamDaily) => applyIgnoredPunches(x, ign.get(`${x.employee_external_id}|${x.dia}`), ovr.get(x.employee_external_id))), occurrences: (o.data ?? []).filter(keep), hourBank: (b.data ?? []).filter(keep), lastRun: r.data?.[0] ?? null, lastSuccess: s.data?.[0] ?? null };
+      return { employees: all.filter(x => !x.oculto), hidden: all.filter(x => x.oculto), daily: (d.data ?? []).filter(keep).map((x: TeamDaily) => applyIgnoredPunches(x, ign.get(`${x.employee_external_id}|${x.dia}`), ovr.get(x.employee_external_id), cor.get(`${x.employee_external_id}|${x.dia}`))), occurrences: (o.data ?? []).filter(keep), hourBank: (b.data ?? []).filter(keep), lastRun: r.data?.[0] ?? null, lastSuccess: s.data?.[0] ?? null };
     },
   });
 }
@@ -158,12 +159,13 @@ export function useMyTeamTime(month: string, userId: string | undefined) {
       const [d, j, ig2] = await Promise.all([
         db.from('team_time_daily').select('*').eq('employee_external_id', emp.external_id).gte('dia', start).lte('dia', end),
         db.from('team_time_justifications').select('id,employee_external_id,dia,motivo,status,created_at').eq('employee_external_id', emp.external_id).gte('dia', start).lte('dia', end),
-        db.from('team_time_daily_overrides').select('dia,batidas_ignoradas').eq('employee_external_id', emp.external_id).gte('dia', start).lte('dia', end),
+        db.from('team_time_daily_overrides').select('dia,batidas_ignoradas,batidas_corrigidas').eq('employee_external_id', emp.external_id).gte('dia', start).lte('dia', end),
       ]);
       const ign2 = new Map<string, string[]>(((ig2.data ?? []) as any[]).map(x => [x.dia, x.batidas_ignoradas]));
+      const cor2 = new Map<string, string[]>(((ig2.data ?? []) as any[]).filter(x => x.batidas_corrigidas?.length).map(x => [x.dia, x.batidas_corrigidas]));
       const err = [d, j].find(x => x.error)?.error;
       if (err) throw err;
-      return { employee: { ...emp, horario_previsto: emp.horario_override || emp.horario_previsto } as TeamEmployee, daily: ((d.data ?? []) as TeamDaily[]).filter(x => beforeTermination(x.dia, emp.desligado_em)).map(x => applyIgnoredPunches(x, ign2.get(x.dia), emp.horario_override)), justifications: (j.data ?? []) as TeamJustification[] };
+      return { employee: { ...emp, horario_previsto: emp.horario_override || emp.horario_previsto } as TeamEmployee, daily: ((d.data ?? []) as TeamDaily[]).filter(x => beforeTermination(x.dia, emp.desligado_em)).map(x => applyIgnoredPunches(x, ign2.get(x.dia), emp.horario_override, cor2.get(x.dia))), justifications: (j.data ?? []) as TeamJustification[] };
     },
   });
 }

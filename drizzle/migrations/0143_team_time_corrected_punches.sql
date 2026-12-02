@@ -1,0 +1,2 @@
+ALTER TABLE public.team_time_daily_overrides ADD COLUMN IF NOT EXISTS batidas_corrigidas text[];
+COMMENT ON COLUMN public.team_time_daily_overrides.batidas_corrigidas IS 'Batidas do dia corrigidas pela super_admin; substituem as do PontoFopag no cálculo. A sincronização nunca grava esta coluna.';

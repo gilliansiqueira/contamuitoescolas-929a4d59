@@ -36,11 +36,37 @@ export function applyScheduleOverride(d: TeamDaily, override?: string | null): T
 }
 
 /** Batidas desconsideradas pela super_admin: removidas antes do cálculo, que é refeito pelo horário vigente. */
-export function applyIgnoredPunches(d: TeamDaily, ignored?: string[] | null, override?: string | null): TeamDaily {
+export function applyIgnoredPunches(d: TeamDaily, ignored?: string[] | null, override?: string | null, corrected?: string[] | null): TeamDaily {
+  if (corrected?.length) return applyCorrectedPunches(d, corrected, override);
   if (!ignored?.length) return applyScheduleOverride(d, override);
   const marc = (d.marcacoes ?? []).filter(t => !ignored.includes(t));
   const ocorr = (d.ocorrencia ?? '').replace(/Marca[çc][õo]es Incorretas/i, '').trim() || null;
   const base: TeamDaily = { ...d, marcacoes: marc, ocorrencia: ocorr, primeira_marcacao: marc[0] ?? null, ultima_marcacao: marc[marc.length - 1] ?? null,
     situacao: pairsMinutes(marc) != null && d.situacao === 'incompleta' ? 'regular' : d.situacao } as TeamDaily;
   return applyScheduleOverride(base, override || d.horario_previsto);
+}
+
+export function parsePunches(s?: string | null): string[] | null {
+  const raw = (s ?? '').trim().split(/[\s,;·]+/).filter(Boolean);
+  if (!raw.length || raw.some(x => !RE.test(x) || toMin(x) >= 24 * 60 || Number(x.split(':')[1]) > 59)) return null;
+  const t = raw.map(x => hhmm(toMin(x)));
+  for (let i = 1; i < t.length; i++) if (toMin(t[i]) <= toMin(t[i - 1])) return null;
+  return t;
+}
+
+/** Batidas corrigidas na plataforma (super_admin): substituem as do PontoFopag e o dia é recalculado pelo horário vigente. */
+export function applyCorrectedPunches(d: TeamDaily, corrected: string[], override?: string | null): TeamDaily {
+  const marc = [...corrected];
+  const worked = pairsMinutes(marc);
+  const ocorr = (d.ocorrencia ?? '').replace(/Marca[çc][õo]es Incorretas/i, '').trim() || null;
+  const base: TeamDaily = { ...d, marcacoes: marc, batidas_originais: d.marcacoes ?? [], corrigido: true, ocorrencia: ocorr,
+    primeira_marcacao: marc[0] ?? null, ultima_marcacao: marc[marc.length - 1] ?? null,
+    horas_trabalhadas: worked != null ? hhmm(worked) : null,
+    situacao: worked == null ? 'incompleta' : (['incompleta', 'sem_marcacao', 'falta', 'inconsistencia'].includes(d.situacao) ? 'regular' : d.situacao) } as TeamDaily;
+  return applyScheduleOverride(base, override || d.horario_previsto);
+}
+
+/** Correção já refletida no PontoFopag (mesmas batidas). */
+export function sameAsOriginal(d: TeamDaily): boolean {
+  return !!d.corrigido && (d.batidas_originais ?? []).join(' ') === (d.marcacoes ?? []).join(' ');
 }
