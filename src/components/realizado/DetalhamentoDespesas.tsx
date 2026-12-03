@@ -407,7 +407,7 @@ function DetalhamentoDespesasBase({ schoolId }: Props) {
           {item.data.split('-').reverse().join('/')}
         </span>
         <span className="flex-1 truncate">
-          {showFullLabel ? item.descricao : splitDescricao(item.descricao).tipo}
+          {showFullLabel ? item.descricao : item.descricao.includes(' · ') ? splitFornecedorCategoria(item.descricao).fornecedor : splitDescricao(item.descricao).tipo}
         </span>
         <span className={`font-medium whitespace-nowrap ${item.tipo === 'receita' ? 'text-emerald-600' : ''}`}>
           {formatCurrency(item.valor)}
