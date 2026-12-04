@@ -156,6 +156,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   };
 
+  // Relê o acesso ao voltar para a aba (mín. 2 min) e a cada 5 min — mudanças de acesso valem sem novo login.
+  const lastProfileRefresh = useRef(0);
+  useEffect(() => {
+    const uid = user?.id;
+    if (!uid) return;
+    lastProfileRefresh.current = Date.now();
+    const reload = (force = false) => {
+      if (!force && Date.now() - lastProfileRefresh.current < 120_000) return;
+      lastProfileRefresh.current = Date.now();
+      loadProfile(uid)
+        .then(p => { if (currentUserId.current === uid) setProfile(p); })
+        .catch(() => { /* conexão instável: mantém o perfil atual */ });
+    };
+    const onVisible = () => { if (document.visibilityState === 'visible') reload(); };
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', onVisible);
+    const timer = window.setInterval(() => reload(true), 300_000);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', onVisible);
+      window.clearInterval(timer);
+    };
+  }, [user?.id]);
+
   // Registra 1x por dia que o cliente abriu a plataforma (acompanhamento de acessos).
   useEffect(() => {
     if (profile?.role === 'cliente') void (supabase as any).rpc('touch_client_access').then(() => {});

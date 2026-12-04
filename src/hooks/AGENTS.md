@@ -1,0 +1,1 @@
+- useAuth re-reads the profile (role, admin_scope, permissions) on tab focus (≥2 min apart) and every 5 min — access changes apply without re-login.
