@@ -813,7 +813,8 @@ export function parseItauImageText(text: string): BankParseResult {
  */
 export function parseCaixaImageText(text: string): BankParseResult {
   const lines = text.replace(/\u00a0/g, ' ').split(/\r?\n/).map(l => l.replace(/\s+/g, ' ').trim()).filter(Boolean);
-  const money = '(\\d{1,3}(?:\\.\\d{3})*,\\d{2})\\s*([CD])';
+  // OCR às vezes cola um sinal após o C/D (ex.: "10.288,81 Dº"); aceita e descarta só esses sinais.
+  const money = '(\\d{1,3}(?:\\.\\d{3})*,\\d{2})\\s*([CD])[º°ª\'"`´.,]?';
   const ant = text.match(new RegExp(`saldo anterior[^\\n]*?R\\$\\s*${money}`, 'i'));
   const periodo = text.match(/per[ií]odo dos lan[cç]amentos\s*(\d{2}\/\d{2}\/\d{4})\s*at[eé]\s*(\d{2}\/\d{2}\/\d{4})/i);
   if (!ant) throw new Error('Não foi possível ler o saldo anterior deste PDF da Caixa. Nada foi importado.');
