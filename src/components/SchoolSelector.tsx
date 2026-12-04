@@ -150,13 +150,17 @@ export function SchoolSelector({ selectedSchool, onSelect }: SchoolSelectorProps
 
         <div className="max-h-64 overflow-y-auto space-y-1">
           {isLoading && <p className="text-center text-muted-foreground text-sm py-4">Carregando...</p>}
-          <AnimatePresence>
-            {filtered.map((school, i) => (
+          {(() => {
+            // Acesso a todas: carteira (empresas vinculadas) em cima, demais separadas abaixo.
+            const mine = isAdminAll ? filtered.filter(s => accessibleSchoolIds.includes(s.id)) : filtered;
+            const others = isAdminAll ? filtered.filter(s => !accessibleSchoolIds.includes(s.id)) : [];
+            const grouped = isAdminAll && accessibleSchoolIds.length > 0;
+            const renderItem = (school: School, i: number) => (
               <motion.button
                 key={school.id}
                 initial={{ opacity: 0, x: -10 }}
                 animate={{ opacity: 1, x: 0 }}
-                transition={{ delay: i * 0.03 }}
+                transition={{ delay: Math.min(i, 15) * 0.03 }}
                 onClick={() => onSelect(school)}
                 className="w-full text-left px-4 py-3 rounded-xl hover:bg-primary/10 transition-colors flex items-center gap-3 group"
               >
@@ -165,8 +169,19 @@ export function SchoolSelector({ selectedSchool, onSelect }: SchoolSelectorProps
                 </div>
                 <span className="font-medium text-sm text-foreground">{school.nome}</span>
               </motion.button>
-            ))}
-          </AnimatePresence>
+            );
+            if (!grouped) return <AnimatePresence>{filtered.map(renderItem)}</AnimatePresence>;
+            return (
+              <>
+                {mine.length > 0 && <p className="px-2 pt-1 text-xs font-semibold uppercase text-primary">Minha carteira</p>}
+                <AnimatePresence>{mine.map(renderItem)}</AnimatePresence>
+                {others.length > 0 && (
+                  <p className="px-2 pt-3 mt-2 border-t border-border text-xs font-semibold uppercase text-muted-foreground">Outras empresas</p>
+                )}
+                <AnimatePresence>{others.map((s, i) => renderItem(s, i + mine.length))}</AnimatePresence>
+              </>
+            );
+          })()}
           {!isLoading && filtered.length === 0 && schools.length > 0 && (
             <p className="text-center text-muted-foreground text-sm py-4">Nenhuma empresa encontrada</p>
           )}
