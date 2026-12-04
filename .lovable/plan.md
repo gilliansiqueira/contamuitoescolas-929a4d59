@@ -11,7 +11,7 @@
 2. Corrigir a leitura da Caixa só nesse ponto. A trava continua: só importa quando cada dia fecha com o "SALDO DIA".
 3. Criar um teste com o texto deste extrato. Ele precisa dar 10 lançamentos, saldo final R$ 320,52 e nenhuma divergência.
 4. Ver se a conta Caixa de Pinheirinho está cadastrada e com o mês de início certo. Também ver se já há lançamentos de novembro gravados, para não duplicar.
-5. Importar o extrato de Pinheirinho, se você autorizar, ou deixar pronto para você reenviar. Depois conferir o saldo no Fluxo Bancário.
+5. Importar o extrato de Pinheirinho (você já autorizou). Depois conferir o saldo no Fluxo Bancário.
 
 ## Detalhes técnicos
 - Parser: `parseCaixaImageText` em `src/lib/bankStatements/parsers.ts` (OCR via tesseract.js, rota em ~linha 1330).
