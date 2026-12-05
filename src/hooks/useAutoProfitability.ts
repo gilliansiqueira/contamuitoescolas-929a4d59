@@ -8,7 +8,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { usePeriodMovementCtx } from '@/hooks/usePeriodMovementCtx';
 import { buildMonthMovement } from '@/lib/periodMovement';
-import { computeProfitability, isAutoProfitMonth, AUTO_PROFIT_START, AUTO_PROFIT_EARLY_FEATURE, AUTO_PROFIT_EARLY_START, PROFIT_LABELS, type ProfitKey } from '@/lib/profitability';
+import { computeProfitability, isAutoProfitMonth, AUTO_PROFIT_START, AUTO_PROFIT_EARLY_FEATURE, AUTO_PROFIT_EARLY_START, type ProfitKey } from '@/lib/profitability';
 import { toast } from 'sonner';
 import { useSchoolFeature } from '@/hooks/useBankPilot';
 
@@ -85,21 +85,13 @@ export function useAutoProfitability(schoolId: string) {
   useEffect(() => {
     if (!computed || !defs) return;
     // Só escolas que já usam lucratividade automática (ou preencheram receita integral) recebem gravação.
-    if (!defs.length && !Object.values(computed).some(v => v.lucro_integral != null)) return;
+    if (!defs.length) return;
     const sig = JSON.stringify([computed, defs.map(d => d.id)]);
     if (sig === lastSig.current) return;
     lastSig.current = sig;
     (async () => {
       let list = defs;
-      const needsIntegral = Object.values(computed).some(v => v.lucro_integral != null);
-      if (needsIntegral && !list.some(d => d.auto_key === 'lucro_integral')) {
-        const maxSort = Math.max(0, ...list.map(d => d.sort_order ?? 0));
-        const { data } = await supabase.from('kpi_definitions').insert({
-          school_id: schoolId, name: PROFIT_LABELS.lucro_integral, auto_key: 'lucro_integral',
-          value_type: 'percent', direction: 'higher_is_better', sort_order: maxSort + 1, enabled: true,
-        } as any).select('id, auto_key, sort_order').single();
-        if (data) list = [...list, data];
-      }
+      // O indicador integral não é criado automaticamente: só é calculado onde a equipe o mantém.
       const { data: closed } = await supabase.from('period_closures').select('month, status').eq('school_id', schoolId);
       const closedSet = new Set((closed ?? []).filter((c: any) => c.status === 'closed').map((c: any) => c.month));
       const rows: { school_id: string; kpi_definition_id: string; month: string; value: number }[] = [];

@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX IF NOT EXISTS kpi_definitions_school_auto_key_uniq ON public.kpi_definitions (school_id, auto_key) WHERE auto_key IS NOT NULL;
