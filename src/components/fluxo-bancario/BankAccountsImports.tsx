@@ -1,6 +1,7 @@
 import { accountNumberIssue } from '@/lib/bankAccountNumber';
 import { fetchAllRows } from '@/lib/fetchAll';
 import { useState, useEffect, useRef } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { validateAccountRegistration } from '@/lib/bankStatements/accountRegistration';
 import { ImportGeneration, checkStatementIdentity, resolveHolder, normalizeAccount, resolveBankCode } from '@/lib/bankStatements/identity';
 import { Button } from '@/components/ui/button';
@@ -351,6 +352,15 @@ export function BankAccountsImports({ schoolId, accounts, txs = [], onViewAuto }
     } finally { setBusy(false); }
   };
 
+  const { data: deleteReconCount = 0 } = useQuery({
+    queryKey: ['bank-import-recon-count', deleteId],
+    enabled: !!deleteId,
+    queryFn: async () => {
+      const { count } = await db.from('bank_transactions').select('id', { count: 'exact', head: true }).eq('import_id', deleteId).eq('recon_status', 'conciliado');
+      return count ?? 0;
+    },
+  });
+
   const deleteImport = async () => {
     const imp = imports.find(i => i.id === deleteId);
     if (!imp) return;
@@ -589,7 +599,9 @@ export function BankAccountsImports({ schoolId, accounts, txs = [], onViewAuto }
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Excluir importação</AlertDialogTitle>
-            <AlertDialogDescription>Todos os lançamentos vindos deste arquivo, inclusive as conciliações, serão removidos. O arquivo original também será apagado.</AlertDialogDescription>
+            <AlertDialogDescription>Todos os lançamentos vindos deste arquivo, inclusive as conciliações, serão removidos. O arquivo original também será apagado.
+              {deleteReconCount > 0 && <span className="mt-2 block font-semibold text-destructive">Atenção: {deleteReconCount} lançamento(s) deste arquivo já estão conciliados. Ao excluir, essas conciliações se perdem e, se o extrato for importado de novo, os lançamentos voltam como pendentes.</span>}
+            </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancelar</AlertDialogCancel>

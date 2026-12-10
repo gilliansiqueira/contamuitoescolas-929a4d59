@@ -932,7 +932,11 @@ export type Database = {
           note: string | null
           old_status: string | null
           school_id: string
-          transaction_id: string
+          transaction_id: string | null
+          tx_account_id: string | null
+          tx_data: string | null
+          tx_descricao: string | null
+          tx_valor: number | null
         }
         ComputedFields: never
         Insert: {
@@ -944,7 +948,11 @@ export type Database = {
           note?: string | null
           old_status?: string | null
           school_id: string
-          transaction_id: string
+          transaction_id?: string | null
+          tx_account_id?: string | null
+          tx_data?: string | null
+          tx_descricao?: string | null
+          tx_valor?: number | null
         }
         Update: {
           changed_at?: string
@@ -955,7 +963,11 @@ export type Database = {
           note?: string | null
           old_status?: string | null
           school_id?: string
-          transaction_id?: string
+          transaction_id?: string | null
+          tx_account_id?: string | null
+          tx_data?: string | null
+          tx_descricao?: string | null
+          tx_valor?: number | null
         }
         Relationships: [
           {
@@ -1340,6 +1352,121 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      bank_tx_dup_backup: {
+        Row: {
+          account_id: string
+          bank_ref: string | null
+          created_at: string
+          data: string
+          dedup_hash: string
+          descricao: string
+          descricao_editada: string | null
+          id: string
+          import_id: string
+          is_forecast: boolean
+          justification_note: string | null
+          justification_reason_id: string | null
+          justified_at: string | null
+          justified_by: string | null
+          lolli_origin_upload_id: string | null
+          manual_pair_id: string | null
+          model_item_id: string | null
+          movement_kind: string
+          reason: string | null
+          recon_at: string | null
+          recon_by: string | null
+          recon_by_email: string | null
+          recon_note: string | null
+          recon_source: string | null
+          recon_status: string
+          removed_at: string | null
+          school_id: string
+          school_system_confirmed_at: string | null
+          school_system_confirmed_by: string | null
+          school_system_source: string | null
+          school_system_status: string | null
+          tipo: string
+          transfer_pair_id: string | null
+          transfer_pair_waived: boolean
+          valor: number
+        }
+        ComputedFields: never
+        Insert: {
+          account_id: string
+          bank_ref?: string | null
+          created_at: string
+          data: string
+          dedup_hash: string
+          descricao: string
+          descricao_editada?: string | null
+          id: string
+          import_id: string
+          is_forecast: boolean
+          justification_note?: string | null
+          justification_reason_id?: string | null
+          justified_at?: string | null
+          justified_by?: string | null
+          lolli_origin_upload_id?: string | null
+          manual_pair_id?: string | null
+          model_item_id?: string | null
+          movement_kind: string
+          reason?: string | null
+          recon_at?: string | null
+          recon_by?: string | null
+          recon_by_email?: string | null
+          recon_note?: string | null
+          recon_source?: string | null
+          recon_status: string
+          removed_at?: string | null
+          school_id: string
+          school_system_confirmed_at?: string | null
+          school_system_confirmed_by?: string | null
+          school_system_source?: string | null
+          school_system_status?: string | null
+          tipo: string
+          transfer_pair_id?: string | null
+          transfer_pair_waived: boolean
+          valor: number
+        }
+        Update: {
+          account_id?: string
+          bank_ref?: string | null
+          created_at?: string
+          data?: string
+          dedup_hash?: string
+          descricao?: string
+          descricao_editada?: string | null
+          id?: string
+          import_id?: string
+          is_forecast?: boolean
+          justification_note?: string | null
+          justification_reason_id?: string | null
+          justified_at?: string | null
+          justified_by?: string | null
+          lolli_origin_upload_id?: string | null
+          manual_pair_id?: string | null
+          model_item_id?: string | null
+          movement_kind?: string
+          reason?: string | null
+          recon_at?: string | null
+          recon_by?: string | null
+          recon_by_email?: string | null
+          recon_note?: string | null
+          recon_source?: string | null
+          recon_status?: string
+          removed_at?: string | null
+          school_id?: string
+          school_system_confirmed_at?: string | null
+          school_system_confirmed_by?: string | null
+          school_system_source?: string | null
+          school_system_status?: string | null
+          tipo?: string
+          transfer_pair_id?: string | null
+          transfer_pair_waived?: boolean
+          valor?: number
+        }
+        Relationships: []
       }
       bank_tx_nibo_pending: {
         Row: {

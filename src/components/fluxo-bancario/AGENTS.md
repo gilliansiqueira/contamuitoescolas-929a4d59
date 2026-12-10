@@ -1,3 +1,4 @@
 - Unpaired-transfer exceptions are per-row (`bank_transactions.transfer_pair_waived`), set only by explicit owner request; never a per-school rule — so new unpaired transfers keep being flagged.
 - Bank lines (`fluxo_realizado`) bypass the model gate in `projectEntries`; aplicação/resgate rows count in aplicado even without `has_auto_invest` — keeps Dashboard and Fluxo Bancário balances equal.
 - Own-company names match ignoring punctuation (detectOwnTransfer is the only matcher) — bank text like 'INFLUX - INGLES' must match 'influx ingles'.
+- Bank reconciliation history survives tx deletion (FK SET NULL + tx_data/valor/descricao snapshot); deleting an import warns how many conciliations are lost; removed duplicates are backed up in `bank_tx_dup_backup` — so reconciliation work is never silently lost. Cross-format dedup is NOT done by date/value alone (legit equal payments exist).
