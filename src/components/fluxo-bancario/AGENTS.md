@@ -3,3 +3,4 @@
 - Own-company names match ignoring punctuation (detectOwnTransfer is the only matcher) — bank text like 'INFLUX - INGLES' must match 'influx ingles'.
 - Bank reconciliation history survives tx deletion (FK SET NULL + tx_data/valor/descricao snapshot); deleting an import warns how many conciliations are lost; removed duplicates are backed up in `bank_tx_dup_backup` — so reconciliation work is never silently lost. Cross-format dedup is NOT done by date/value alone (legit equal payments exist).
 - "BB Rende Fácil" na descrição entra conciliado automaticamente (gatilho bank_tx_force_pending) — aplicação/resgate automático não deve gerar pendência.
+- Planilhas em ordem decrescente (Excel da Stone): `rowsToTx` deduz o sentido pelo saldo comparando cada linha com a seguinte — senão entradas viram saídas.

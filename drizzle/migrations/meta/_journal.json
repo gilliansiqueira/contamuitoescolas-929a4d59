@@ -1051,6 +1051,13 @@
       "when": 1796927753463,
       "tag": "0149_auto_recon_bb_rende_facil",
       "breakpoints": true
+    },
+    {
+      "idx": 150,
+      "version": "7",
+      "when": 1797008377426,
+      "tag": "0150_fix_stone_pinheirinho_sentido",
+      "breakpoints": true
     }
   ]
 }

@@ -235,12 +235,16 @@ function rowsToTx(rows: (string | number)[][]): ParsedBankTx[] {
   }
   // Corrige o sentido pela variação do saldo quando o banco usa coluna única
   if (iSaldo >= 0) {
+    // Arquivos em ordem decrescente (ex.: Excel da Stone, mais recente primeiro):
+    // o saldo de cada linha resulta da linha seguinte, não da anterior.
+    const desc = txs.length > 1 && txs[0].data > txs[txs.length - 1].data;
     for (let i = 1; i < txs.length; i++) {
       const a = txs[i - 1].saldo, b = txs[i].saldo;
       if (a == null || b == null) continue;
-      const delta = b - a;
-      if (Math.abs(Math.abs(delta) - txs[i].valor) > 0.01) continue;
-      txs[i].tipo = delta >= 0 ? 'entrada' : 'saida';
+      const idx = desc ? i - 1 : i;
+      const delta = desc ? a - b : b - a;
+      if (Math.abs(Math.abs(delta) - txs[idx].valor) > 0.01) continue;
+      txs[idx].tipo = delta >= 0 ? 'entrada' : 'saida';
     }
   }
   return txs.map(({ saldo: _s, ...t }) => t);
