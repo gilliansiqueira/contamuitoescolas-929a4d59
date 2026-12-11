@@ -1058,6 +1058,13 @@
       "when": 1797008377426,
       "tag": "0150_fix_stone_pinheirinho_sentido",
       "breakpoints": true
+    },
+    {
+      "idx": 151,
+      "version": "7",
+      "when": 1797009733618,
+      "tag": "0151_fix_stone_sinop_recebiveis_1112",
+      "breakpoints": true
     }
   ]
 }
