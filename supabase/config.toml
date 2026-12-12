@@ -5,3 +5,6 @@ verify_jwt = false
 
 [functions.categorize-expense]
 verify_jwt = true
+
+[functions.lolli-olist-pull]
+verify_jwt = false

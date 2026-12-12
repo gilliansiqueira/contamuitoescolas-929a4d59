@@ -1065,6 +1065,13 @@
       "when": 1797009733618,
       "tag": "0151_fix_stone_sinop_recebiveis_1112",
       "breakpoints": true
+    },
+    {
+      "idx": 152,
+      "version": "7",
+      "when": 1797086322185,
+      "tag": "0152_lolli_sync_runs",
+      "breakpoints": true
     }
   ]
 }

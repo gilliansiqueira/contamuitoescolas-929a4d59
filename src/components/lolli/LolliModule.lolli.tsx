@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { LolliDRE } from './LolliDRE.lolli';
+import { LolliSyncPanel } from './LolliSyncPanel.lolli';
 
 type DataRow = Record<string, unknown> & { id: string };
 const money = (value: unknown) => Number(value).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -75,9 +76,10 @@ function LolliRecords({ schoolId }: { schoolId: string }) {
   }
   return <div className="space-y-6">
     <header className="flex flex-wrap items-end justify-between gap-3">
-      <div><h1 className="text-2xl font-display font-semibold">Srta Lolli</h1><p className="mt-1 text-sm text-muted-foreground">Histórico importado · 26/11/2026</p></div>
+      <div><h1 className="text-2xl font-display font-semibold">Srta Lolli</h1><p className="mt-1 text-sm text-muted-foreground">Histórico importado em 26/11/2026 + pedidos do Tiny</p></div>
       {view === 'records' && <Button variant="outline" size="icon" aria-label="Atualizar dados da Lolli" title="Atualizar" disabled={isFetching} onClick={() => refetch()}><RefreshCw className={isFetching ? 'animate-spin' : ''} /></Button>}
     </header>
+    <LolliSyncPanel schoolId={schoolId} />
     <nav aria-label="Visões da Lolli" className="flex gap-2 border-b border-border pb-3"><Button variant={view === 'dre' ? 'default' : 'outline'} aria-pressed={view === 'dre'} onClick={() => setView('dre')}>DRE</Button><Button variant={view === 'records' ? 'default' : 'outline'} aria-pressed={view === 'records'} onClick={() => setView('records')}>Histórico</Button></nav>
     {view === 'dre' ? <LolliDRE schoolId={schoolId} /> : <>
     <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">

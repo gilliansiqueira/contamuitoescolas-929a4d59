@@ -1,17 +1,7 @@
-# Roadmap
-- [x] Manaus Centro: remover lote Stone incorreto, proteger leitura e conferir Sicredi na tela (R$ 8.337,80); 25 testes passaram.
-- [ ] Manaus Centro: conferir diferença separada de R$ 3.521,48 no Bradesco — aguarda extrato encerrado até a data atual; OFX recebido termina em 14/12/2026.
-- [x] Farmácia Magistral: ícones nos indicadores
-- [x] Farmácia Magistral: CMV de out/2026 (Loja, Veterinária, Total, % sobre vendas)
-- [x] Farmácia Magistral: aba "Despesas por área" com Atendimento/Laboratório/Administrativo/Comercial
-- [ ] Farmácia: ligar despesas do modelo às áreas automaticamente — aguarda Bruna confirmar áreas e quais despesas vão em cada
-- [ ] Farmácia: estoque em R$ — aguarda relatório de estoque
-- [ ] Farmácia: envio do PDF de CMV com conferência — próximo passo
-- [ ] Indaiatuba: receita integral — aguarda lista de valores
-- [x] Excluir extrato de Salto enviado em Sinop
-- [x] Uberlândia Centro e Santa Mônica: liberar pendências de entradas e saídas e verificar como cliente
-- [x] Franqueados: guia ilustrado em PDF de acesso, navegação, pendências e instalação no celular
-- [x] Srta Lolli: importar histórico/configurações com rastreabilidade e conferir totais (60 períodos conferidos)
-- [x] Srta Lolli: contas/saldos/conciliados e consulta exclusiva do histórico com filtro/exportação
-- [ ] Srta Lolli: reconectar Olist — precisa autorização da conta
-- [x] Srta Lolli: Dashboard e fechamento com a mesma referência da DRE original (outubro conferido no acesso da Ana)
+# Roadmap — Srta Lolli no projeto novo
+1. [x] Puxar pedidos do Tiny de hora em hora (aguarda autorização da Olist da Lolli para rodar)
+2. [ ] Resumo do dia + Operação/conciliação
+3. [ ] Dashboard, Despesas, Fluxo de Caixa e Balancete (pela DRE da Lolli)
+4. [ ] Fretes, Folha, Produtos/custos, Marketing, Chargebacks, Taxas
+5. [ ] Importações de planilhas
+6. [ ] Conferência final contra o projeto antigo e desligar a sincronização dele

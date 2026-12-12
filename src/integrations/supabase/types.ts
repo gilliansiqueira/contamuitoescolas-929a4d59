@@ -5709,6 +5709,64 @@ export type Database = {
           },
         ]
       }
+      lolli_sync_runs: {
+        Row: {
+          batch_id: string | null
+          erro: string | null
+          finished_at: string | null
+          id: string
+          origem: string
+          pedidos_atualizados: number
+          pedidos_novos: number
+          restantes: number
+          school_id: string
+          started_at: string
+          status: string
+        }
+        ComputedFields: never
+        Insert: {
+          batch_id?: string | null
+          erro?: string | null
+          finished_at?: string | null
+          id?: string
+          origem?: string
+          pedidos_atualizados?: number
+          pedidos_novos?: number
+          restantes?: number
+          school_id: string
+          started_at?: string
+          status?: string
+        }
+        Update: {
+          batch_id?: string | null
+          erro?: string | null
+          finished_at?: string | null
+          id?: string
+          origem?: string
+          pedidos_atualizados?: number
+          pedidos_novos?: number
+          restantes?: number
+          school_id?: string
+          started_at?: string
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "lolli_sync_runs_batch_id_fkey"
+            columns: ["batch_id"]
+            isOneToOne: false
+            referencedRelation: "lolli_import_batches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "lolli_sync_runs_school_id_fkey"
+            columns: ["school_id"]
+            isOneToOne: false
+            referencedRelation: "schools"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       management_activity_history: {
         Row: {
           action: string
