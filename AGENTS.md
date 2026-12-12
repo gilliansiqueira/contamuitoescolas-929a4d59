@@ -45,3 +45,5 @@
 - Pendências <2026-09-01: só saldo; fora do cliente e da Central, visíveis no Fluxo Bancário.
 
 - Auth: profile keyed to current user id, retried; user change clears query cache — no cross-user data.
+
+- Empresas com `school_features.recon_ignorar_pendencias` ficam fora das contagens de pendências da Central/carteira (RPCs daily_status e backlog); lançamentos seguem pendentes no Fluxo Bancário — para não poluir totais quando a conciliação não é viável.

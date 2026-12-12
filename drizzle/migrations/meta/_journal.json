@@ -1079,6 +1079,13 @@
       "when": 1797089321003,
       "tag": "0153_team_time_tipo_ausencia",
       "breakpoints": true
+    },
+    {
+      "idx": 154,
+      "version": "7",
+      "when": 1797090418302,
+      "tag": "0154_recon_ignorar_pendencias",
+      "breakpoints": true
     }
   ]
 }
