@@ -1072,6 +1072,13 @@
       "when": 1797086322185,
       "tag": "0152_lolli_sync_runs",
       "breakpoints": true
+    },
+    {
+      "idx": 153,
+      "version": "7",
+      "when": 1797089321003,
+      "tag": "0153_team_time_tipo_ausencia",
+      "breakpoints": true
     }
   ]
 }

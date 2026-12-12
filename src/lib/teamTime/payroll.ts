@@ -29,14 +29,22 @@ export interface PayrollDay { dia: string; faltaDia: boolean; faltaMin: number; 
 /** Horas e faltas do mês a partir dos dias já classificados pelo Ponto (classifyDay). */
 export function hoursFromDays(days: PayrollDay[]): PayrollValues {
   let he50 = 0, he100 = 0, atraso = 0, faltas = 0;
+  const semanas = new Set<string>();
   for (const d of days) {
     const domingo = new Date(`${d.dia}T12:00:00Z`).getUTCDay() === 0;
     if (domingo || isNationalHoliday(d.dia)) he100 += d.extraMin; else he50 += d.extraMin;
     if (d.justificada || d.atestado) continue;
-    if (d.faltaDia) faltas++;
+    if (d.faltaDia) { faltas++; semanas.add(weekKey(d.dia)); }
     else atraso += d.faltaMin;
   }
-  return { he50: he50 || null, he100: he100 || null, atraso: atraso || null, faltas: faltas || null };
+  return { he50: he50 || null, he100: he100 || null, atraso: atraso || null, faltas: faltas || null, dsr: semanas.size || null };
+}
+
+/** Semana de domingo a sábado: cada semana com falta sem atestado perde 1 DSR. */
+function weekKey(dia: string) {
+  const t = new Date(`${dia}T12:00:00Z`);
+  t.setUTCDate(t.getUTCDate() - t.getUTCDay());
+  return t.toISOString().slice(0, 10);
 }
 
 export interface PlanItem { titular: string; beneficiario: string; tipo: 'titular' | 'dependente'; bruto: number; func: number; kind: 'mensalidade' | 'coparticipacao' }

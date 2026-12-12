@@ -19,7 +19,7 @@ describe('planilha da folha', () => {
       { dia: '2026-10-12', faltaDia: false, faltaMin: 0, extraMin: 60, justificada: false },
       { dia: '2026-10-13', faltaDia: false, faltaMin: 10, extraMin: 30, justificada: false },
     ]);
-    expect(v).toEqual({ he50: 30, he100: 60, atraso: 10, faltas: 1 });
+    expect(v).toEqual({ he50: 30, he100: 60, atraso: 10, faltas: 1, dsr: 1 });
   });
   it('nome parecido é só sugestão', () => {
     const p = [{ external_id: 'pf-5', nomes: ['Isabelly Crisitina Goncalves Nicioli'] }];

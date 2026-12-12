@@ -1,0 +1,2 @@
+ALTER TABLE public.team_time_daily_overrides ADD COLUMN IF NOT EXISTS tipo_ausencia text CHECK (tipo_ausencia IN ('atestado','falta'));
+COMMENT ON COLUMN public.team_time_daily_overrides.tipo_ausencia IS 'Escolha manual da gestão: falta com atestado ou sem; prevalece sobre o PontoFopag; a sincronização nunca grava.';

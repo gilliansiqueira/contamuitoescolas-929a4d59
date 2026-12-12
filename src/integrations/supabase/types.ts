@@ -8682,6 +8682,7 @@ export type Database = {
           batidas_ignoradas: string[]
           dia: string
           employee_external_id: string
+          tipo_ausencia: string | null
           updated_at: string
         }
         ComputedFields: never
@@ -8690,6 +8691,7 @@ export type Database = {
           batidas_ignoradas?: string[]
           dia: string
           employee_external_id: string
+          tipo_ausencia?: string | null
           updated_at?: string
         }
         Update: {
@@ -8697,6 +8699,7 @@ export type Database = {
           batidas_ignoradas?: string[]
           dia?: string
           employee_external_id?: string
+          tipo_ausencia?: string | null
           updated_at?: string
         }
         Relationships: [

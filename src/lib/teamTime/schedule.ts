@@ -22,7 +22,7 @@ export function parseSchedule(s?: string | null): string[] | null {
 
 export function applyScheduleOverride(d: TeamDaily, override?: string | null): TeamDaily {
   const sched = parseSchedule(override);
-  if (!sched) return d;
+  if (!sched) return folgaTrabalhada(d);
   const base = { ...d, horario_previsto: sched.join(' ') };
   const marc = d.marcacoes ?? [];
   if (!marc.length) return base; // sem batida: falta/feriado/atestado seguem as regras atuais
@@ -33,6 +33,15 @@ export function applyScheduleOverride(d: TeamDaily, override?: string | null): T
   if (diff > TOLERANCIA_MIN) return { ...base, horas_extras: hhmm(diff), ocorrencia: semFaltas, situacao: d.situacao === 'incompleta' ? d.situacao : 'hora_extra' };
   if (diff < -TOLERANCIA_MIN) return { ...base, horas_extras: null, ocorrencia: `Faltas ${hhmm(-diff)} (horário corrigido)` };
   return { ...base, horas_extras: null, ocorrencia: semFaltas, situacao: d.situacao === 'incompleta' ? d.situacao : 'regular' };
+}
+
+/** Dia sem horário previsto (sábado/folga) com batidas em pares: todo o tempo trabalhado é extra. */
+export function folgaTrabalhada(d: TeamDaily): TeamDaily {
+  if (parseSchedule(d.horario_previsto)) return d;
+  const worked = pairsMinutes(d.marcacoes ?? []);
+  if (!worked || worked <= 0) return d;
+  const ocorr = (d.ocorrencia ?? '').replace(/Marca[çc][õo]es Incorretas/i, '').trim() || null;
+  return { ...d, horas_trabalhadas: hhmm(worked), horas_extras: hhmm(worked), ocorrencia: ocorr, situacao: 'hora_extra' };
 }
 
 /** Batidas desconsideradas pela super_admin: removidas antes do cálculo, que é refeito pelo horário vigente. */

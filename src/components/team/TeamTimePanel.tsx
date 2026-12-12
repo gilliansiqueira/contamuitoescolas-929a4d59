@@ -366,7 +366,7 @@ function Content({ data, mode, start, end, card, setCard, who, setWho, sit, setS
                         const s = diaSit({ d, c, occ: occKey.get(`${r.e.external_id}|${d.dia}`) ?? [] });
                         return (
                           <tr key={d.dia} className="bg-muted/20 text-[11px]">
-                            <td className="whitespace-nowrap px-3 py-1.5 pl-7"><span className="inline-flex items-center gap-1.5"><strong>{fmtDate(d.dia)}</strong>{d.corrigido && <span title={`Original do PontoFopag: ${d.batidas_originais?.length ? d.batidas_originais.join(' · ') : 'nenhuma batida'}`} className={`rounded-full border px-1.5 py-0.5 text-[9px] font-medium ${sameAsOriginal(d) ? 'border-success/30 bg-success/10 text-success' : 'border-info/30 bg-info/10 text-info'}`}>{sameAsOriginal(d) ? 'Já igual no PontoFopag' : 'Corrigido na plataforma'}</span>}{canEdit && <CorrigirBatidas d={d} nome={r.e.nome} />}</span></td>
+                            <td className="whitespace-nowrap px-3 py-1.5 pl-7"><span className="inline-flex items-center gap-1.5"><strong>{fmtDate(d.dia)}</strong>{d.corrigido && <span title={`Original do PontoFopag: ${d.batidas_originais?.length ? d.batidas_originais.join(' · ') : 'nenhuma batida'}`} className={`rounded-full border px-1.5 py-0.5 text-[9px] font-medium ${sameAsOriginal(d) ? 'border-success/30 bg-success/10 text-success' : 'border-info/30 bg-info/10 text-info'}`}>{sameAsOriginal(d) ? 'Já igual no PontoFopag' : 'Corrigido na plataforma'}</span>}{canEdit && <CorrigirBatidas d={d} nome={r.e.nome} />}{canEdit && (c.faltaDia || c.atestado || d.tipo_ausencia) && <TipoAusencia d={d} atestado={c.atestado} />}</span></td>
                             <td className="px-3 py-1.5"><BatidasCelula previsto={d.horario_previsto ?? r.e.horario_previsto} marcacoes={d.marcacoes} emAndamento={c.emAndamento} /></td>
                             <td className="px-3 py-1.5 text-right">{c.emAndamento ? '—' : d.horas_trabalhadas || '—'}</td>
                             <td className="px-3 py-1.5 text-right text-info">{c.extraMin ? `+${minToHhmm(c.extraMin)}` : '—'}</td>
@@ -425,6 +425,9 @@ export function classifyDay(d: TeamTimeData['daily'][number] | undefined, previs
   const semBatida = !(d.marcacoes?.length) && !d.primeira_marcacao;
   // Feriado nacional sem batida: nunca é falta nem gera minutos devidos.
   if (semBatida && isNationalHoliday(d.dia)) return { faltaDia: false, faltaMin: 0, extraMin: 0, emAndamento: false, feriado: true, atestado: false };
+  // Escolha manual da gestão (com/sem atestado) prevalece sobre o PontoFopag.
+  if (d.tipo_ausencia === 'atestado') return { faltaDia: false, faltaMin: 0, extraMin: Math.max(0, hhmmToMin(d.horas_extras)), emAndamento: false, feriado: true, atestado: true };
+  if (d.tipo_ausencia === 'falta' && semBatida) return { faltaDia: true, faltaMin: 0, extraMin: 0, emAndamento: false, feriado: false, atestado: false };
   // Atestado: nunca é falta; reaproveita as exclusões do feriado (flag feriado) com selo próprio.
   if (/atestado/i.test((d.ocorrencia ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, ''))) return { faltaDia: false, faltaMin: 0, extraMin: Math.max(0, hhmmToMin(d.horas_extras)), emAndamento: false, feriado: true, atestado: true };
   const prev = (d.horario_previsto ?? previstoEmp ?? '').split(/\s+/).find(x => TIME_RE.test(x));
@@ -525,6 +528,26 @@ function JustificationsTab({ data, month, canEdit }: { data: TeamTimeData; month
         </div>;
       })}</div>}
     </section>
+  );
+}
+
+function TipoAusencia({ d, atestado }: { d: TeamDaily; atestado: boolean }) {
+  const qc = useQueryClient();
+  const [saving, setSaving] = useState(false);
+  const set = async (v: 'atestado' | 'falta') => {
+    setSaving(true);
+    const { error } = await (supabase as any).from('team_time_daily_overrides')
+      .upsert({ employee_external_id: d.employee_external_id, dia: d.dia, tipo_ausencia: v, updated_at: new Date().toISOString() }, { onConflict: 'employee_external_id,dia' });
+    setSaving(false);
+    if (error) { toast.error('Não foi possível salvar.'); return; }
+    toast.success(v === 'atestado' ? 'Marcado com atestado: desconta só benefícios.' : 'Marcado sem atestado: desconta o dia e o DSR.');
+    qc.invalidateQueries({ queryKey: ['team-time'] });
+  };
+  return (
+    <span className="inline-flex overflow-hidden rounded-md border text-[10px]" onClick={ev => ev.stopPropagation()}>
+      <button type="button" disabled={saving} onClick={() => set('atestado')} className={`px-1.5 py-0.5 ${atestado ? 'bg-progress/15 font-medium text-progress' : 'text-muted-foreground'}`}>Com atestado</button>
+      <button type="button" disabled={saving} onClick={() => set('falta')} className={`border-l px-1.5 py-0.5 ${!atestado ? 'bg-destructive/10 font-medium text-destructive' : 'text-muted-foreground'}`}>Sem atestado</button>
+    </span>
   );
 }
 
