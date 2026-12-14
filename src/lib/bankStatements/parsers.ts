@@ -1420,8 +1420,15 @@ const bradescoAlias = (s: string): string | null => {
 };
 
 /** Mesmo lançamento do banco apesar da mudança de texto entre arquivos (usado só com data, sentido e valor iguais). */
+/** Stone: recebível de cartão na planilha ("Recebível de Cartão") e no OFX/PDF ("Recebimento vendas"). */
+export function isStoneCardReceivable(d: string): boolean {
+  const n = d.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  return /^recebivel de cartao\b/.test(n) || /^recebimento vendas\b/.test(n);
+}
+
 export function sameBankEntryText(a: string, b: string): boolean {
   if (sameCounterpartyTokens(a, b)) return true;
+  if (isStoneCardReceivable(a) && isStoneCardReceivable(b)) return true;
   if (isBradescoInvestResgate(a) && isBradescoInvestResgate(b)) return true;
   const aa = bradescoAlias(a);
   if (aa && aa === bradescoAlias(b)) return true;

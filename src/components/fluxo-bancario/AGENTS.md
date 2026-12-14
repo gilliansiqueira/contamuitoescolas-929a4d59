@@ -5,3 +5,4 @@
 - "BB Rende Fácil" na descrição entra conciliado automaticamente (gatilho bank_tx_force_pending) — aplicação/resgate automático não deve gerar pendência.
 - Planilhas em ordem decrescente (Excel da Stone): `rowsToTx` deduz o sentido pelo saldo comparando cada linha com a seguinte — senão entradas viram saídas.
 - Conferência do Fluxo de Caixa inclui contas desativadas com movimento no período (saldo inicial + lançamentos) — senão o saldo inicial delas vira diferença.
+- Stone: 'Recebível de Cartão' (xlsx) e 'Recebimento vendas' (OFX/PDF) são o mesmo texto em sameBankEntryText — senão a planilha repete recebíveis já importados.
