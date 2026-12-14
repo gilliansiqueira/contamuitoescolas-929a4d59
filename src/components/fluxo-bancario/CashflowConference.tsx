@@ -39,6 +39,8 @@ export function CashflowConference({ schoolId, accounts, txs }: Props) {
     const g = gen.filter(e => e.data >= from && e.data <= to);
     const sheet = sheetAll.filter(e => e.source_kind !== 'bank_cashflow');
     const tx = txs.filter(t => t.data >= from && t.data <= to);
+    // Conta desativada com movimento no período entra na conferência (o Fluxo de Caixa gerado já traz esses lançamentos)
+    const active = accounts.filter(a => a.ativa || tx.some(t => t.account_id === a.id));
     const signed = (tipo: string, v: number) => (tipo === 'entrada' ? 1 : -1) * Math.abs(Number(v));
 
     const ini = active.reduce((s, a) => s + accountBalances(a, txs, dayBefore(from)).total, 0);
