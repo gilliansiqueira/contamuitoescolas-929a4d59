@@ -6,3 +6,5 @@
 - Planilhas em ordem decrescente (Excel da Stone): `rowsToTx` deduz o sentido pelo saldo comparando cada linha com a seguinte — senão entradas viram saídas.
 - Conferência do Fluxo de Caixa inclui contas desativadas com movimento no período (saldo inicial + lançamentos) — senão o saldo inicial delas vira diferença.
 - Stone: 'Recebível de Cartão' (xlsx) e 'Recebimento vendas' (OFX/PDF) são o mesmo texto em sameBankEntryText — senão a planilha repete recebíveis já importados.
+- Account start balance for activation comes from `bank_accounts.saldo_inicial` + `saldo_inicial_data` (tx on/before that date are ignored); anchors come only from `bank_statement_imports.saldo_final_informado` — `bank_account_balances` rows do not move the activation preview.
+- Bradesco "Últimos Lançamentos" PDF: `parseBradescoPdfLines` may drop legit same-day equal fees as repeats; validate totals against the printed "Total" lines before trusting the count.
