@@ -1,6 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { fetchAllRows } from '@/lib/fetchAll';
+import { openDayCandidates, withLatestAnchors, anchorTxKey, type AnchorImport } from '@/lib/bankStatements/statementAnchors';
 import { autoTransferPairs, DEFAULT_AUTO_INVEST_PATTERNS, type BankAccount, type BalanceAnchor, type BankTx, type ReconStatus, type MovementKind, type BankSplit, type SplitCategoria } from '@/lib/bankStatements/bankCashflowEngine';
 
 export const BANK_PILOT_FEATURE = 'cashflow_bank_pilot';
@@ -44,41 +45,19 @@ export async function fetchBankAccounts(schoolId: string): Promise<BankAccount[]
       // Extrato baixado no próprio dia em que termina (dia ainda aberto) e sem nenhum lançamento desse dia:
       // o saldo impresso é do fim do dia anterior. Usá-lo como fim do dia criava diferença falsa
       // quando os lançamentos do dia chegavam no extrato seguinte (ex.: Ather - Inter, 28/09/2026).
-      const spDay = (ts: string) => new Date(new Date(ts).getTime() - 3 * 3600_000).toISOString().slice(0, 10);
-      const sameDay = ((imps ?? []) as any[]).filter(i => i.periodo_fim && spDay(i.created_at) === i.periodo_fim);
-      const shifted = new Set<string>();
-      // Uma consulta só (em lotes) em vez de uma por extrato — cada leitura do Inter cria um extrato.
+      // Só os extratos que ainda podem valer como saldo oficial são consultados, e com leitura paginada:
+      // a consulta antiga (todos os extratos de uma vez) passava de 1.000 linhas, era cortada sem ordem
+      // fixa e fazia o saldo mudar a cada atualização (ex.: São Chico, 15/12/2026).
+      const list = (imps ?? []) as AnchorImport[];
+      const candidates = openDayCandidates(list);
       const withTx = new Set<string>();
-      for (let k = 0; k < sameDay.length; k += 100) {
-        const chunk = sameDay.slice(k, k + 100);
-        const days = [...new Set(chunk.map(i => i.periodo_fim))];
-        const { data: rows, error: e3 } = await db.from('bank_transactions').select('import_id, data')
-          .in('import_id', chunk.map(i => i.id)).in('data', days);
-        if (e3) throw e3;
-        for (const r of (rows ?? []) as any[]) withTx.add(`${r.import_id}|${r.data}`);
+      if (candidates.length) {
+        const rows = await fetchAllRows<{ import_id: string; data: string }>('bank_transactions',
+          q => q.in('import_id', candidates.map(i => i.id)).in('data', [...new Set(candidates.map(i => i.periodo_fim as string))]),
+          1000, 'id, import_id, data');
+        for (const r of rows) withTx.add(anchorTxKey(r.import_id, r.data));
       }
-      for (const i of sameDay) if (!withTx.has(`${i.id}|${i.periodo_fim}`)) shifted.add(i.id);
-      const prevDay = (d: string) => { const x = new Date(`${d}T12:00:00Z`); x.setUTCDate(x.getUTCDate() - 1); return x.toISOString().slice(0, 10); };
-      // Saldo informado no próprio extrato = saldo oficial da conta no último dia do arquivo (automático).
-      return ((data ?? []) as BankAccount[]).map(a => {
-        const byDate = new Map<string, BalanceAnchor>();
-        for (const i of (imps ?? []) as any[]) {
-          if (i.account_id !== a.id) continue;
-          const retido = Number(i.saldo_retido_informado ?? 0);
-          const conta = Number(i.saldo_final_informado);
-          // Conta com aplicação automática e arquivo sem o aplicado: vale o saldo em conta impresso; o aplicado segue calculado.
-          const aplicadoCalc = (!!a.has_auto_invest || investAccounts.has(a.id)) && i.saldo_aplicado_informado == null;
-          // Total com aplicação informado (ex.: Bradesco soma CDB no saldo do arquivo) vale também sem aplicação automática.
-          const total = i.saldo_aplicado_informado != null ? Number(i.saldo_aplicado_informado) : conta;
-          const dataAnchor = shifted.has(i.id) ? prevDay(i.periodo_fim) : i.periodo_fim;
-          // Cheques retidos pelo banco: já estão nos lançamentos, então somam ao saldo disponível.
-          byDate.set(dataAnchor, { id: i.id, data: dataAnchor, saldo_conta: Math.round((conta + retido) * 100) / 100, saldo_aplicado: aplicadoCalc ? 0 : Math.round((total - conta) * 100) / 100, retido, aplicado_calc: aplicadoCalc });
-        }
-        // Só o extrato mais recente vale como saldo oficial. Saldos de extratos anteriores costumam ser
-        // "fotos" do meio do dia (o banco ainda lança depois), e usá-los criava diferenças falsas.
-        const latest = [...byDate.values()].sort((x, y) => y.data.localeCompare(x.data))[0];
-        return { ...a, anchors: latest ? [latest] : [] };
-      });
+      return withLatestAnchors((data ?? []) as BankAccount[], list, investAccounts, withTx);
     }
   }
 }

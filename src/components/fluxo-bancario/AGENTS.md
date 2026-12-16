@@ -8,3 +8,4 @@
 - Stone: 'Recebível de Cartão' (xlsx) e 'Recebimento vendas' (OFX/PDF) são o mesmo texto em sameBankEntryText — senão a planilha repete recebíveis já importados.
 - Account start balance for activation comes from `bank_accounts.saldo_inicial` + `saldo_inicial_data` (tx on/before that date are ignored); anchors come only from `bank_statement_imports.saldo_final_informado` — `bank_account_balances` rows do not move the activation preview.
 - Bradesco "Últimos Lançamentos" PDF: `parseBradescoPdfLines` may drop legit same-day equal fees as repeats; validate totals against the printed "Total" lines before trusting the count.
+- Official anchor per account is chosen in `statementAnchors.ts`; the "open day" lookup only queries statements ending on the account's last day or the day before, paginated — an unbounded lookup was cut at the API row cap and made balances change on each reload.
