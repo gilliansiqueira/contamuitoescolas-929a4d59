@@ -9,5 +9,7 @@
 ## Ativar Fluxo Bancário — Praia da Costa e Manaus Centro
 - [x] Importar os 4 extratos PDF de Manaus Centro (Sicredi, Asaas, Stone, Bradesco) sem duplicar nem reabrir conciliados
 - [x] Praia da Costa: saldo de partida de 30/09 corrigido (Itaú, Stone) e Fluxo Bancário ativado
-- [ ] Manaus Centro: ativar — aguarda extrato do Sicredi de 30/11 completo (faltam R$ 5.225,81 de saídas entre o OFX de 30/11 e 01/12); depois tratar a transferência em trânsito de R$ 4.407,75 (Asaas 30/10 → Bradesco 03/11) que trava o botão
+- [x] Manaus Centro: importar os 14 lançamentos faltantes de 30/11 do Sicredi; saldo confere em 30/11 (R$ 9.964,80) e 14/12 (R$ 4.481,77), sem duplicar os 98 existentes
+- [x] Manaus Centro: tratar as duas pontas do repasse entre meses de R$ 4.407,75 como operações nas datas reais; ativar pelo botão oficial, com saldo inicial R$ 56.250,58 desde outubro
+- [x] Manaus Centro: conferir o Fluxo Diário de dezembro com os lançamentos bancários após ativar
 - [ ] Manaus Centro: Bradesco R$ 11,55 acima do extrato desde antes de 13/11 — aguarda extrato de outubro/novembro
