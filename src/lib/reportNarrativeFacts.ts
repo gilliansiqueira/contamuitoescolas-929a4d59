@@ -7,7 +7,7 @@ import type { ProjectedEntry } from '@/lib/projectionEngine';
 import { buildDailyRows, closingEstimate } from '@/lib/dailyFlow';
 import { getAllDaysInMonths } from '@/lib/dateUtils';
 import type { TypeClassification } from '@/types/financial';
-import type { ExpenseCategorySeries } from '@/lib/expenseAnalysis';
+import { canonicalExpenseCategory, normalizeExpenseName, type ExpenseCategorySeries } from '@/lib/expenseAnalysis';
 
 const brl = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const num = (v: number, d = 1) => v.toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -51,6 +51,79 @@ function expenseByAnalysisCategory(series: ExpenseCategorySeries[], months: stri
     if (value) map.set(category.name, (map.get(category.name) ?? 0) + value);
   }
   return map;
+}
+
+export interface ExpenseCategoryDiff {
+  k: string;
+  atual: number;
+  base: number;
+  diff: number;
+}
+
+export interface ExpenseGroupChange {
+  group: string;
+  atual: number;
+  base: number;
+  diff: number;
+  destaques: ExpenseCategoryDiff[];
+}
+
+/** Agrupa variações por grupo da Análise de Despesas, filtrando categorias na mesma direção do grupo. */
+export function expenseGroupChanges(
+  series: ExpenseCategorySeries[],
+  curMonths: string[],
+  baseMonths: string[],
+  baseDivisor = 1,
+  maxGroups = 3,
+  maxCatsPerGroup = 3,
+) {
+  const curSet = new Set(curMonths);
+  const baseSet = new Set(baseMonths);
+  const sumFor = (values: Record<string, number>, set: Set<string>) =>
+    Object.entries(values).filter(([m]) => set.has(m)).reduce((s, [, v]) => s + v, 0);
+
+  const groups = new Map<string, { label: string; atual: number; base: number; cats: Map<string, { label: string; atual: number; base: number }> }>();
+  for (const item of series) {
+    const atual = sumFor(item.values, curSet);
+    const base = sumFor(item.values, baseSet) / baseDivisor;
+    if (!atual && !base) continue;
+    const gKey = normalizeExpenseName(item.group || 'Outros');
+    const g = groups.get(gKey) ?? { label: item.group || 'Outros', atual: 0, base: 0, cats: new Map() };
+    g.atual += atual;
+    g.base += base;
+    const cKey = canonicalExpenseCategory(item.name);
+    const c = g.cats.get(cKey) ?? { label: item.name, atual: 0, base: 0 };
+    if (atual > c.atual) c.label = item.name;
+    c.atual += atual;
+    c.base += base;
+    g.cats.set(cKey, c);
+    groups.set(gKey, g);
+  }
+
+  let totalCur = 0;
+  let totalBase = 0;
+  const all: ExpenseGroupChange[] = [];
+  for (const g of groups.values()) {
+    totalCur += g.atual;
+    totalBase += g.base;
+    const diff = Math.round((g.atual - g.base) * 100) / 100;
+    if (Math.abs(diff) < 1) continue;
+    const sign = diff > 0 ? 1 : -1;
+    const destaques = [...g.cats.values()]
+      .map(c => ({ k: c.label, atual: c.atual, base: c.base, diff: Math.round((c.atual - c.base) * 100) / 100 }))
+      .filter(c => c.diff * sign > 0 && Math.abs(c.diff) >= 1)
+      .sort((a, b) => Math.abs(b.diff) - Math.abs(a.diff))
+      .slice(0, maxCatsPerGroup);
+    all.push({ group: g.label, atual: g.atual, base: g.base, diff, destaques });
+  }
+
+  return {
+    aumentos: all.filter(x => x.diff > 0).sort((a, b) => b.diff - a.diff).slice(0, maxGroups),
+    reducoes: all.filter(x => x.diff < 0).sort((a, b) => a.diff - b.diff).slice(0, maxGroups),
+    totalCur: Math.round(totalCur * 100) / 100,
+    totalBase: Math.round(totalBase * 100) / 100,
+    totalDiff: Math.round((totalCur - totalBase) * 100) / 100,
+  };
 }
 /** Maiores aumentos e reduções por categoria (base = valores de comparação). */
 export function expenseChanges(cur: Map<string, number>, base: Map<string, number>, n = 3) {
@@ -137,9 +210,39 @@ export function buildReportFacts(p: { schoolName: string; month: string; entries
     if (aumentos.length) L.push(`Despesas que mais aumentaram ${label}: ${aumentos.map(f).join('; ')}.`);
     if (reducoes.length) L.push(`Despesas que mais reduziram ${label}: ${reducoes.map(f).join('; ')}.`);
   };
-  const catLy = categoriesOf([shiftMonth(month, -12)]);
-  if (catLy.size) describeCh('vs mesmo mês do ano anterior', catLy);
-  if (catPrev.size) describeCh('vs média dos 3 meses anteriores', new Map([...catPrev].map(([k, v]) => [k, v / 3])));
+  const formatCatDiff = (x: ExpenseCategoryDiff) => {
+    const ch = pctChange(x.atual, x.base);
+    return `${x.k} ${brl(x.base)} → ${brl(x.atual)} (${x.diff > 0 ? '+' : '-'}${brl(Math.abs(x.diff))}${ch != null ? `, ${ch > 0 ? '+' : ''}${ch}%` : ''})`;
+  };
+  const describeGroupCh = (label: string, baseMonths: string[], divisor: number, officialDiff: number | null) => {
+    const { aumentos, reducoes, totalCur, totalBase, totalDiff } = expenseGroupChanges(p.expenseCategories!, [month], baseMonths, divisor);
+    if (!totalCur && !totalBase) return;
+    if (officialDiff != null && Math.abs(officialDiff) >= 1 && Math.abs(totalDiff) >= 1 && officialDiff * totalDiff < 0) {
+      const pct = pctChange(totalCur, totalBase);
+      L.push(`Observação de base (${label}): na Análise de Despesas o total detalhado foi de ${brl(totalBase)} para ${brl(totalCur)}${pct != null ? ` (${pct > 0 ? '+' : ''}${pct}%)` : ''}, em sentido diferente do total geral do relatório — não atribua a variação geral à Análise de Despesas; cite objetivamente apenas os grupos que de fato variaram na Análise de Despesas.`);
+    }
+    const fg = (g: ExpenseGroupChange) => {
+      const ch = pctChange(g.atual, g.base);
+      const head = `${g.group} ${brl(g.base)} → ${brl(g.atual)} (${g.diff > 0 ? '+' : '-'}${brl(Math.abs(g.diff))}${ch != null ? `, ${ch > 0 ? '+' : ''}${ch}%` : ''})`;
+      return g.destaques.length ? `${head} — destaques: ${g.destaques.map(formatCatDiff).join('; ')}` : head;
+    };
+    if (aumentos.length) L.push(`Grupos de despesas que mais aumentaram ${label}: ${aumentos.map(fg).join('; ')}.`);
+    if (reducoes.length) L.push(`Grupos de despesas que mais reduziram ${label}: ${reducoes.map(fg).join('; ')}.`);
+  };
+  const lyMonth = shiftMonth(month, -12);
+  const prev3Months = [1, 2, 3].map(i => shiftMonth(month, -i));
+  if (p.expenseCategories) {
+    const catLy = categoriesOf([lyMonth]);
+    if (catLy.size) describeGroupCh('vs mesmo mês do ano anterior', [lyMonth], 1, ly.despesas ? t.despesas - ly.despesas : null);
+    if (catPrev.size) {
+      const d3Official = last3.length ? avg(last3.map(x => x.despesas)) : 0;
+      describeGroupCh('vs média dos 3 meses anteriores', prev3Months, 3, d3Official ? t.despesas - d3Official : null);
+    }
+  } else {
+    const catLy = categoriesOf([lyMonth]);
+    if (catLy.size) describeCh('vs mesmo mês do ano anterior', catLy);
+    if (catPrev.size) describeCh('vs média dos 3 meses anteriores', new Map([...catPrev].map(([k, v]) => [k, v / 3])));
+  }
 
   // KPIs
   for (const k of p.kpis) {

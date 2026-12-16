@@ -154,4 +154,58 @@ describe('categorias da Análise de Despesas no texto', () => {
     ], groupMap);
     expect(series).toEqual([{ group: 'DESPESAS GERAIS', name: 'Assessorias', values: { '2026-11': 5250 } }]);
   });
+
+  it('Pinheirinho novembro: unifica Salario Professores e Salário Instrutores, ignora maiúsculas em Aluguel Conect e agrupa por grupo', () => {
+    const groupMap = buildExpenseGroupMap([
+      { nome: 'Salario Professores', grupo: 'PESSOAL', nivel: 2 },
+      { nome: 'Salário Instrutores', grupo: 'PESSOAL', nivel: 2 },
+      { nome: 'Salário Supervisão', grupo: 'PESSOAL', nivel: 2 },
+      { nome: 'Salário Recepção', grupo: 'PESSOAL', nivel: 2 },
+      { nome: 'Aluguel Conect', grupo: 'CONECT', nivel: 2 },
+      { nome: 'Materiais Didáticos', grupo: 'FRANQUEADORA', nivel: 2 },
+      { nome: 'Pro-Labore', grupo: 'PRÓ - LABORE', nivel: 2 },
+    ]);
+    const series = buildExpenseCategorySeries([
+      { data: '2025-11-05', conta_nome: 'Salario Professores', valor: 24354.61 },
+      { data: '2025-11-05', conta_nome: 'Salário Recepção', valor: 9313.25 },
+      { data: '2025-11-05', conta_nome: 'Aluguel conect', valor: 5755.38 },
+      { data: '2025-11-05', conta_nome: 'Pro-Labore', valor: 33946.46 },
+      { data: '2026-11-05', conta_nome: 'Salário Instrutores', valor: 19994.68 },
+      { data: '2026-11-05', conta_nome: 'Salario Professores', valor: 3018.94 },
+      { data: '2026-11-05', conta_nome: 'Salário Supervisão', valor: 9599.83 },
+      { data: '2026-11-05', conta_nome: 'Aluguel Conect', valor: 5891.43 },
+      { data: '2026-11-05', conta_nome: 'Materiais Didáticos', valor: 8830.34 },
+    ], groupMap);
+
+    // Salario Professores (24.354,61 -> 3.018,94) + Salário Instrutores (0 -> 19.994,68) viram uma só série (24.354,61 -> 23.013,62)
+    const profSeries = series.filter(s => /instrutores|professores/i.test(s.name));
+    expect(profSeries).toHaveLength(1);
+    expect(profSeries[0].values['2025-11']).toBeCloseTo(24354.61, 2);
+    expect(profSeries[0].values['2026-11']).toBeCloseTo(23013.62, 2);
+
+    // Aluguel conect e Aluguel Conect viram uma só série
+    const aluguelSeries = series.filter(s => /aluguel conect/i.test(s.name));
+    expect(aluguelSeries).toHaveLength(1);
+    expect(aluguelSeries[0].values['2025-11']).toBeCloseTo(5755.38, 2);
+    expect(aluguelSeries[0].values['2026-11']).toBeCloseTo(5891.43, 2);
+
+    // Grupo PESSOAL caiu (33.667,86 -> 32.613,45), então não entra nos aumentos e Salário Instrutores não aparece como alta
+    const facts = buildReportFacts({
+      schoolName: 'Pinheirinho',
+      month: '2026-11',
+      entries: [],
+      classifications: [],
+      kpis: [],
+      expenseCategories: series,
+      totalsFor: m => m === '2025-11' ? { receitas: 180000, despesas: 155109.88 } : m === '2026-11' ? { receitas: 200000, despesas: 212500 } : { receitas: 0, despesas: 0 },
+    }).join('\n').replace(/\u00a0/g, ' ');
+
+    const aumentoLine = facts.split('\n').find(line => line.startsWith('Grupos de despesas que mais aumentaram vs mesmo mês do ano anterior')) ?? '';
+    expect(aumentoLine).toContain('FRANQUEADORA');
+    expect(aumentoLine).toContain('Materiais Didáticos');
+    expect(aumentoLine).not.toContain('PESSOAL');
+    expect(aumentoLine).not.toContain('Salário Instrutores');
+    // Como o total do Dashboard subiu (+57k) e a Análise de Despesas caiu, inclui observação de base
+    expect(facts).toContain('Observação de base (vs mesmo mês do ano anterior)');
+  });
 });
