@@ -1,4 +1,11 @@
-# Roadmap — Srta Lolli no projeto novo
+# Roadmap
+
+## Texto da IA nos relatórios mensais
+- [x] Usar as categorias reais da Análise de Despesas, nunca `fluxo_realizado`
+- [x] Retirar toda a seção de próximos passos dos relatórios, mantendo a Projeção inalterada
+- [x] Testar São Mateus/novembro e Pinheirinho com Fluxo Bancário ativo; 19 testes aprovados
+
+# Srta Lolli no projeto novo
 1. [x] Puxar pedidos do Tiny de hora em hora (aguarda autorização da Olist da Lolli para rodar)
 2. [ ] Resumo do dia + Operação/conciliação
 3. [ ] Dashboard, Despesas, Fluxo de Caixa e Balancete (pela DRE da Lolli)

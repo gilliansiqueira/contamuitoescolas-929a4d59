@@ -15,6 +15,8 @@ import { dailyFlowByMonth } from '@/lib/reportNarrativeFacts';
 import { getSaldoImpact } from '@/lib/classificationUtils';
 import { useEntries } from '@/hooks/useFinancialData';
 import type { ProjectedEntry } from '@/lib/projectionEngine';
+import { useRealizedEntries } from '@/hooks/useRealizedEntries';
+import { buildExpenseCategorySeries, buildExpenseGroupMap } from '@/lib/expenseAnalysis';
 
 const shiftMonthKey = (m: string, n: number) => { const [y, mo] = m.split('-').map(Number); const d = new Date(y, mo - 1 + n, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
 import { computeProfitability } from '@/lib/profitability';
@@ -142,6 +144,19 @@ export function ReportAnalysis({ schoolId, schoolName, month, monthLabel }: { sc
   const { entries, saldoInicial } = useProjectedEntries(schoolId);
   const { data: classifications = [] } = useTypeClassifications(schoolId);
   const { data: rawEntries = [] } = useEntries(schoolId);
+  const { data: realizedExpenses = [], isLoading: expensesLoading } = useRealizedEntries(schoolId);
+  const { data: expenseAccounts = [], isLoading: expenseAccountsLoading } = useQuery({
+    queryKey: ['chart_of_accounts', schoolId],
+    queryFn: async () => {
+      const { data, error } = await supabase.from('chart_of_accounts').select('*').eq('school_id', schoolId);
+      if (error) throw error;
+      return data;
+    },
+  });
+  const expenseCategories = useMemo(
+    () => buildExpenseCategorySeries(realizedExpenses, buildExpenseGroupMap(expenseAccounts)),
+    [realizedExpenses, expenseAccounts],
+  );
   const [kind, setKind] = useState<'relatorio' | 'projecao'>('relatorio');
   const [text, setText] = useState('');
   const [generating, setGenerating] = useState(false);
@@ -258,7 +273,7 @@ export function ReportAnalysis({ schoolId, schoolName, month, monthLabel }: { sc
           const kp = profLines.length || ri ? kpis.filter(k => !/lucrativ/i.test(k.name)) : kpis;
           if (!mv) return [];
           const totalsFor = (m: string) => { const x = m === month ? mv : buildMonthMovement(m, ctx, { isInModel }); return x.source === 'vazio' ? { receitas: 0, despesas: 0 } : { receitas: x.receitas, despesas: x.despesas }; };
-          return [...buildReportFacts({ schoolName, month, entries, classifications, kpis: kp, receitaIntegral: ri, totalsFor }), ...profLines,
+          return [...buildReportFacts({ schoolName, month, entries, classifications, kpis: kp, receitaIntegral: ri, totalsFor, expenseCategories }), ...profLines,
             ...(extraFacts ? commercialFacts(month, extraFacts.conv, extraFacts.hist) : []),
             // Forma de pagamento no texto só nas Joinville (pedido da equipe).
             ...(extraFacts && /joinville/i.test(schoolName) ? paymentMethodFacts(month, extraFacts.sales, extraFacts.methods) : [])];
@@ -278,13 +293,13 @@ export function ReportAnalysis({ schoolId, schoolName, month, monthLabel }: { sc
           return buildProjectionFacts({ schoolName, closedMonth: month, entries, classifications, saldoInicial, today, bankBase: projExtra?.bankBase, simulation: projExtra?.simulation, flow });
         })();
     return lines.join('\n');
-  }, [kind, entries, rawEntries, classifications, kpis, month, schoolName, saldoInicial, ctx, isInModel, mvLoading, integral, projExtra, extraFacts]);
+  }, [kind, entries, rawEntries, classifications, kpis, month, schoolName, saldoInicial, ctx, isInModel, mvLoading, integral, projExtra, extraFacts, expenseCategories]);
 
   const warnings = useMemo(() => (text && lastFacts ? unknownNumbers(text, lastFacts) : []), [text, lastFacts]);
 
   const generate = async () => {
     if (kind === 'relatorio') {
-      if (mvLoading || !facts) { toast.error('Dados do mês ainda carregando, tente em instantes.'); return; }
+      if (mvLoading || expensesLoading || expenseAccountsLoading || !facts) { toast.error('Dados do mês ainda carregando, tente em instantes.'); return; }
       const mv = buildMonthMovement(month, ctx, { isInModel });
       if (mv.source === 'vazio' || !mv.receitas || !mv.despesas) { toast.error('Receitas ou despesas do mês estão zeradas — confira os lançamentos antes de gerar o texto.'); return; }
     }
@@ -314,7 +329,7 @@ export function ReportAnalysis({ schoolId, schoolName, month, monthLabel }: { sc
           </div>
         </div>
         <div className="flex gap-1.5">
-          <Button size="sm" variant="outline" className="h-7 gap-1 text-[11px]" onClick={() => void generate()} disabled={generating || mvLoading}>{generating ? <Loader2 className="h-3 w-3 animate-spin" /> : <Sparkles className="h-3 w-3" />}{kind === 'relatorio' ? 'Gerar texto do Relatório' : 'Gerar texto da Projeção'}</Button>
+          <Button size="sm" variant="outline" className="h-7 gap-1 text-[11px]" onClick={() => void generate()} disabled={generating || mvLoading || expensesLoading || expenseAccountsLoading}>{generating ? <Loader2 className="h-3 w-3 animate-spin" /> : <Sparkles className="h-3 w-3" />}{kind === 'relatorio' ? 'Gerar texto do Relatório' : 'Gerar texto da Projeção'}</Button>
           <Button size="sm" variant="ghost" className="h-7 gap-1 text-[11px]" onClick={() => { void navigator.clipboard.writeText(text); toast.success('Texto copiado.'); }} disabled={!text}><Copy className="h-3 w-3" />Copiar</Button>
         </div>
       </div>

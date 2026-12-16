@@ -7,6 +7,7 @@ import type { ProjectedEntry } from '@/lib/projectionEngine';
 import { buildDailyRows, closingEstimate } from '@/lib/dailyFlow';
 import { getAllDaysInMonths } from '@/lib/dateUtils';
 import type { TypeClassification } from '@/types/financial';
+import type { ExpenseCategorySeries } from '@/lib/expenseAnalysis';
 
 const brl = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const num = (v: number, d = 1) => v.toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -40,6 +41,17 @@ function expenseByCategory(entries: ProjectedEntry[], months: string[], cls: Cls
   }
   return map;
 }
+function expenseByAnalysisCategory(series: ExpenseCategorySeries[], months: string[]): Map<string, number> {
+  const set = new Set(months);
+  const map = new Map<string, number>();
+  for (const category of series) {
+    const value = Object.entries(category.values)
+      .filter(([month]) => set.has(month))
+      .reduce((sum, [, amount]) => sum + amount, 0);
+    if (value) map.set(category.name, (map.get(category.name) ?? 0) + value);
+  }
+  return map;
+}
 /** Maiores aumentos e reduções por categoria (base = valores de comparação). */
 export function expenseChanges(cur: Map<string, number>, base: Map<string, number>, n = 3) {
   const keys = new Set([...cur.keys(), ...base.keys()]);
@@ -53,7 +65,7 @@ export function expenseChanges(cur: Map<string, number>, base: Map<string, numbe
 }
 const avg = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
 
-export function buildReportFacts(p: { schoolName: string; month: string; entries: ProjectedEntry[]; classifications: Cls; kpis: KpiSeries[]; receitaIntegral?: number | null; totalsFor?: (m: string) => { receitas: number; despesas: number } }): string[] {
+export function buildReportFacts(p: { schoolName: string; month: string; entries: ProjectedEntry[]; classifications: Cls; kpis: KpiSeries[]; receitaIntegral?: number | null; totalsFor?: (m: string) => { receitas: number; despesas: number }; expenseCategories?: ExpenseCategorySeries[] }): string[] {
   const { month, entries, classifications: cls } = p;
   const L: string[] = [];
   const tot = (m: string) => {
@@ -98,10 +110,14 @@ export function buildReportFacts(p: { schoolName: string; month: string; entries
     const vr = pctChange(a.r, b.r), vd = pctChange(a.d, b.d);
     L.push(`Acumulado do ano: receitas ${brl(a.r)}${vr != null ? ` (${vr > 0 ? '+' : ''}${vr}% vs ano anterior)` : ''}, despesas ${brl(a.d)}${vd != null ? ` (${vd > 0 ? '+' : ''}${vd}% vs ano anterior)` : ''}.`);
   }
-  // Categorias
-  const catMonth = expenseByCategory(entries, [month], cls);
-  const catYear = expenseByCategory(entries, ytd, cls);
-  const catPrev = expenseByCategory(entries, [1, 2, 3].map(i => shiftMonth(month, -i)), cls);
+  // Categorias: a fonte explícita é a mesma composição da Análise de Despesas.
+  // O fallback preserva usos antigos da função pura; a tela sempre envia expenseCategories.
+  const categoriesOf = (months: string[]) => p.expenseCategories
+    ? expenseByAnalysisCategory(p.expenseCategories, months)
+    : expenseByCategory(entries, months, cls);
+  const catMonth = categoriesOf([month]);
+  const catYear = categoriesOf(ytd);
+  const catPrev = categoriesOf([1, 2, 3].map(i => shiftMonth(month, -i)));
   const top = (m: Map<string, number>) => [...m.entries()].sort((x, y) => y[1] - x[1]).slice(0, 3);
   const ty = top(catYear);
   if (ty.length) L.push(`Maiores despesas no ano: ${ty.map(([k, v]) => `${k} ${brl(v)}`).join('; ')}.`);
@@ -121,7 +137,7 @@ export function buildReportFacts(p: { schoolName: string; month: string; entries
     if (aumentos.length) L.push(`Despesas que mais aumentaram ${label}: ${aumentos.map(f).join('; ')}.`);
     if (reducoes.length) L.push(`Despesas que mais reduziram ${label}: ${reducoes.map(f).join('; ')}.`);
   };
-  const catLy = expenseByCategory(entries, [shiftMonth(month, -12)], cls);
+  const catLy = categoriesOf([shiftMonth(month, -12)]);
   if (catLy.size) describeCh('vs mesmo mês do ano anterior', catLy);
   if (catPrev.size) describeCh('vs média dos 3 meses anteriores', new Map([...catPrev].map(([k, v]) => [k, v / 3])));
 

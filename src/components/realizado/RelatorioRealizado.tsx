@@ -5,6 +5,7 @@ import { buildMonthMovement } from '@/lib/periodMovement';
 import { resolveFaturamentoMes, type FaturamentoOrigem } from '@/lib/faturamentoSugerido';
 import { RelatorioRealizadoQuintal } from './RelatorioRealizado.quintal';
 import { useRealizedEntries } from '@/hooks/useRealizedEntries';
+import { buildExpenseGroupMap, expenseGroupName } from '@/lib/expenseAnalysis';
 import { useMemo, useState, useCallback, useEffect, useRef } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -417,21 +418,13 @@ function RelatorioRealizadoBase({ schoolId }: Props) {
     }
   }, [activeMes, currentRevenue]);
 
-  const contaGrupoMap = useMemo(() => {
-    const map: Record<string, string> = {};
-    contas.forEach(c => {
-      if (c.nivel > 1) {
-        map[normalizeStr(c.nome)] = c.grupo || 'Outros';
-      }
-    });
-    return map;
-  }, [contas]);
+  const contaGrupoMap = useMemo(() => buildExpenseGroupMap(contas), [contas]);
 
   const categoryBlocks = useMemo(() => {
     const map: Record<string, { id: string; valor: number; conta_nome: string; data: string; descricao: string }[]> = {};
     filtered.forEach(e => {
       const catName = e.conta_nome || '';
-      const grupo = contaGrupoMap[normalizeStr(catName)] || 'Outros';
+      const grupo = expenseGroupName(catName, contaGrupoMap);
       if (!map[grupo]) map[grupo] = [];
       map[grupo].push({ id: e.id, valor: Number(e.valor || 0), conta_nome: catName, data: e.data || '', descricao: e.descricao || '' });
     });
@@ -445,7 +438,7 @@ function RelatorioRealizadoBase({ schoolId }: Props) {
     const map: Record<string, { data: string; valor: number }[]> = {};
     entries.forEach((e: any) => {
       const catName = e.conta_nome || '';
-      const grupo = contaGrupoMap[normalizeStr(catName)] || 'Outros';
+      const grupo = expenseGroupName(catName, contaGrupoMap);
       if (!map[grupo]) map[grupo] = [];
       map[grupo].push({ data: e.data || '', valor: Number(e.valor || 0) });
     });

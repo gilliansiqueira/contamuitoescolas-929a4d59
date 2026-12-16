@@ -117,3 +117,41 @@ describe('expenseChanges', () => {
     expect(r.reducoes.map(x => [x.k, x.diff])).toEqual([['Franquia', -3000]]);
   });
 });
+
+import { buildExpenseCategorySeries, buildExpenseGroupMap } from '@/lib/expenseAnalysis';
+describe('categorias da Análise de Despesas no texto', () => {
+  it('São Mateus novembro: aponta Outras, Assessorias e Distribuição de Lucro, nunca fluxo_realizado', () => {
+    const expenseCategories = [
+      { group: 'OUTROS', name: 'Outras', values: { '2026-08': 11240.16, '2026-11': 16519.13 } },
+      { group: 'DESPESAS GERAIS', name: 'Assessorias', values: { '2026-11': 5250 } },
+      { group: 'OUTROS', name: 'Distribuição de Lucro', values: { '2026-11': 3825.35 } },
+    ];
+    const despesas: Record<string, number> = { '2026-08': 26964.87, '2026-09': 26964.87, '2026-10': 26964.87, '2026-11': 49240.74 };
+    const facts = buildReportFacts({
+      schoolName: 'São Mateus', month: '2026-11', entries: [], classifications: [], kpis: [], expenseCategories,
+      totalsFor: m => ({ receitas: 0, despesas: despesas[m] ?? 0 }),
+    }).join('\n').replace(/\u00a0/g, ' ');
+    expect(facts).toContain('Outras R$ 3.746,72 → R$ 16.519,13 (+R$ 12.772,41, +341%)');
+    expect(facts).toContain('Assessorias R$ 0,00 → R$ 5.250,00 (+R$ 5.250,00)');
+    expect(facts).toContain('Distribuição de Lucro R$ 0,00 → R$ 3.825,35 (+R$ 3.825,35)');
+    expect(facts).not.toContain('fluxo_realizado');
+  });
+
+  it('sem categorias na análise, não cria explicação de variação', () => {
+    const facts = buildReportFacts({
+      schoolName: 'Empresa', month: '2026-11', entries: [], classifications: [], kpis: [], expenseCategories: [],
+      totalsFor: m => ({ receitas: 0, despesas: m === '2026-11' ? 1000 : 800 }),
+    }).join('\n');
+    expect(facts).not.toContain('Despesas que mais aumentaram');
+    expect(facts).not.toContain('Maiores despesas no mês');
+  });
+
+  it('agrupa Assessorias em Despesas Gerais e soma R$ 5.250,00 em novembro', () => {
+    const groupMap = buildExpenseGroupMap([{ nome: 'Assessorias', grupo: 'DESPESAS GERAIS', nivel: 2 }]);
+    const series = buildExpenseCategorySeries([
+      { data: '2026-11-11', conta_nome: 'Assessorias', valor: 1750 },
+      { data: '2026-11-17', conta_nome: 'Assessorias', valor: 3500 },
+    ], groupMap);
+    expect(series).toEqual([{ group: 'DESPESAS GERAIS', name: 'Assessorias', values: { '2026-11': 5250 } }]);
+  });
+});
