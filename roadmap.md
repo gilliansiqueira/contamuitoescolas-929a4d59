@@ -13,3 +13,7 @@
 - [x] Manaus Centro: tratar as duas pontas do repasse entre meses de R$ 4.407,75 como operações nas datas reais; ativar pelo botão oficial, com saldo inicial R$ 56.250,58 desde outubro
 - [x] Manaus Centro: conferir o Fluxo Diário de dezembro com os lançamentos bancários após ativar
 - [ ] Manaus Centro: Bradesco R$ 11,55 acima do extrato desde antes de 13/11 — aguarda extrato de outubro/novembro
+
+## Quintal de Casa — despesas de novembro/2026
+- [x] Importar 521 despesas (R$ 219.087,23), retirando só as três cópias autorizadas e excluindo dezembro.
+- [x] Conferir totais por categoria, preservar entradas e passeios e verificar Dados (521 despesas) e Fluxo Diário de novembro com conta temporária.
