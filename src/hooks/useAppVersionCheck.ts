@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useState } from "react";
+import { useLocation } from "react-router-dom";
+import { useCallback, useEffect, useState, useRef } from "react";
 
 declare const __BUILD_VERSION__: string | undefined;
 
+const MIN_CHECK_INTERVAL_MS = 60_000;
 const CHECK_INTERVAL_MS = 5 * 60 * 1000; // 5 minutos
 
 /**
@@ -10,12 +12,17 @@ const CHECK_INTERVAL_MS = 5 * 60 * 1000; // 5 minutos
  * A checagem é leve e silenciosa: qualquer erro é ignorado.
  */
 export const useAppVersionCheck = () => {
+  const location = useLocation();
+  const lastCheck = useRef<number | null>(null);
   const [updateAvailable, setUpdateAvailable] = useState(false);
 
   const buildVersion = typeof __BUILD_VERSION__ === "string" ? __BUILD_VERSION__ : null;
 
   const check = useCallback(async () => {
     if (!buildVersion) return;
+    const now = Date.now();
+    if (lastCheck.current !== null && now - lastCheck.current < MIN_CHECK_INTERVAL_MS) return;
+    lastCheck.current = now;
     try {
       const res = await fetch(`/version.json?t=${Date.now()}`, { cache: "no-store" });
       if (!res.ok) return;
@@ -40,12 +47,16 @@ export const useAppVersionCheck = () => {
       if (document.visibilityState === "visible") void check();
     };
     document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("app:screen-change", check);
 
     return () => {
       window.clearInterval(interval);
       document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("app:screen-change", check);
     };
   }, [buildVersion, check]);
+
+  useEffect(() => { void check(); }, [location.pathname, location.search, check]);
 
   return { updateAvailable };
 };

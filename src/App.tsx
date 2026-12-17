@@ -1,4 +1,5 @@
-import { lazy, Suspense } from "react";
+import { lazyWithReload } from '@/lib/lazyWithReload';
+import { Suspense } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Route, Routes } from "react-router-dom";
 import { Toaster as Sonner } from "@/components/ui/sonner";
@@ -11,11 +12,11 @@ import { AuthProvider } from "@/hooks/useAuth";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
 import { ThemeProvider } from "@/components/theme-provider";
 
-const Index = lazy(() => import("./pages/Index.tsx"));
-const Auth = lazy(() => import("./pages/Auth.tsx"));
-const RedefinirSenha = lazy(() => import("./pages/RedefinirSenha.tsx"));
-const Demo = lazy(() => import("./pages/Demo.tsx"));
-const NotFound = lazy(() => import("./pages/NotFound.tsx"));
+const Index = lazyWithReload(() => import("./pages/Index.tsx"));
+const Auth = lazyWithReload(() => import("./pages/Auth.tsx"));
+const RedefinirSenha = lazyWithReload(() => import("./pages/RedefinirSenha.tsx"));
+const Demo = lazyWithReload(() => import("./pages/Demo.tsx"));
+const NotFound = lazyWithReload(() => import("./pages/NotFound.tsx"));
 
 const queryClient = new QueryClient({
   defaultOptions: {

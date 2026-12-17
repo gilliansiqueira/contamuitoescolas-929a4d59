@@ -1,4 +1,6 @@
-import { lazy, Suspense, useState, useCallback, useMemo } from 'react';
+import { AppErrorBoundary } from '@/components/AppErrorBoundary';
+import { lazyWithReload } from '@/lib/lazyWithReload';
+import { Suspense, useEffect, useState, useCallback, useMemo } from 'react';
 import { useGlobalPeriod } from '@/contexts/GlobalPeriodContext';
 import { useExpenseDetailConfig } from '@/hooks/useExpenseDetail';
 import { ExportPdfSection } from '@/components/ExportPdfSection';
@@ -14,7 +16,7 @@ import { usePresentation } from '@/components/presentation-provider';
 import { useAuth } from '@/hooks/useAuth';
 
 const lazyNamed = <T extends Record<string, unknown>, K extends keyof T>(loader: () => Promise<T>, name: K) =>
-  lazy(async () => ({ default: (await loader())[name] as React.ComponentType<any> }));
+  lazyWithReload(async () => ({ default: (await loader())[name] as React.ComponentType<any> }));
 const PlanoDeContas = lazyNamed(() => import('./PlanoDeContas'), 'PlanoDeContas');
 const ImportacaoRealizado = lazyNamed(() => import('./ImportacaoRealizado'), 'ImportacaoRealizado');
 const RelatorioRealizado = lazyNamed(() => import('./RelatorioRealizado'), 'RelatorioRealizado');
@@ -181,6 +183,8 @@ export function RealizadoModule({ schoolId, view, onViewChange }: Props) {
     return mainView;
   }, [mainView, visibility, detalhamentoEnabled]);
 
+  useEffect(() => { window.dispatchEvent(new Event('app:screen-change')); }, [activeView, configTab, showConfig]);
+
   if (showConfig) {
     return (
       <div>
@@ -235,7 +239,7 @@ export function RealizadoModule({ schoolId, view, onViewChange }: Props) {
           ))}
         </div>
         <motion.div key={configTab} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.15 }}>
-          <Suspense fallback={<ScreenLoading />}>
+          <AppErrorBoundary><Suspense fallback={<ScreenLoading />}>
           {configTab === 'plano' && <PlanoDeContas schoolId={schoolId} />}
           {configTab === 'importacao' && <ImportacaoRealizado schoolId={schoolId} />}
           {configTab === 'regras' && <RegrasCategorizacao schoolId={schoolId} />}
@@ -249,7 +253,7 @@ export function RealizadoModule({ schoolId, view, onViewChange }: Props) {
           {configTab === 'dados' && <ExportacaoDados schoolId={schoolId} />}
           {configTab === 'detalhamento' && <DetalhamentoConfig schoolId={schoolId} />}
           {configTab === 'icones' && isAdmin && <IconLibraryManager />}
-          </Suspense>
+          </Suspense></AppErrorBoundary>
         </motion.div>
       </div>
     );
@@ -308,7 +312,7 @@ export function RealizadoModule({ schoolId, view, onViewChange }: Props) {
         </div>
       </div>
       <motion.div key={activeView} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.15 }}>
-        <Suspense fallback={<ScreenLoading />}>
+        <AppErrorBoundary><Suspense fallback={<ScreenLoading />}>
         {activeView === 'relatorio' && <RelatorioRealizado schoolId={schoolId} />}
         {activeView === 'indicadores' && (
           <ExportPdfSection fileName="indicadores"><IndicadoresDashboard schoolId={schoolId} /></ExportPdfSection>
@@ -334,16 +338,16 @@ export function RealizadoModule({ schoolId, view, onViewChange }: Props) {
         {activeView === 'detalhamento' && (
           <ExportPdfSection fileName="detalhamento-despesas"><DetalhamentoDespesas schoolId={schoolId} /></ExportPdfSection>
         )}
-        </Suspense>
+        </Suspense></AppErrorBoundary>
       </motion.div>
 
-      {showPdfExport && <Suspense fallback={null}><ExportPdfDialog 
+      {showPdfExport && <AppErrorBoundary><Suspense fallback={null}><ExportPdfDialog
         open={showPdfExport} 
         onOpenChange={setShowPdfExport} 
         schoolId={schoolId} 
         selectedMonth={exportMonth}
         selectedYear={exportYear}
-      /></Suspense>}
+      /></Suspense></AppErrorBoundary>}
     </div>
     </>
   );

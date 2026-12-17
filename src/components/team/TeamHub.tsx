@@ -1,4 +1,5 @@
-import { Suspense, lazy, useMemo, useState } from 'react';
+import { lazyWithReload } from '@/lib/lazyWithReload';
+import { Suspense, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { Plus, Trash2 } from 'lucide-react';
@@ -15,7 +16,7 @@ import { TeamActivityTab } from '@/components/team/TeamActivityTab';
 import { ClientRequestsList, type Person } from '@/components/team/ClientService';
 import type { PortfolioRow } from '@/hooks/useManagementPortfolio';
 
-const UsersConfig = lazy(() => import('@/components/UsersConfig').then(m => ({ default: m.UsersConfig })));
+const UsersConfig = lazyWithReload(() => import('@/components/UsersConfig').then(m => ({ default: m.UsersConfig })));
 const db = supabase as any;
 
 interface Props { schools: { id: string; nome: string }[]; people: Person[]; rows: PortfolioRow[]; canViewTeamTime: boolean }

@@ -33,3 +33,8 @@
 - [x] 5. Fechamento do dia travado e Central usando a contagem única
 - [x] 6. Vale só para depósitos a partir de 18/12/2026 (pedido da Bruna); anteriores seguem do jeito antigo — contagem antiga conferida idêntica em todas as empresas
 - [ ] 7. Estender a Rede, PagSeguro, Getnet, Sicredi e Asaas após conferir cada formato
+
+## Proteção contra tela branca após publicar
+- [x] Proteger todas as telas carregadas sob demanda e importações auxiliares, sem alterar dados.
+- [x] Exibir mensagem de recuperação e conferir versão ao navegar.
+- [x] Testar recarga única e mensagem de erro na prévia (aviso e import real ausente; tentativa manual recupera a tela).

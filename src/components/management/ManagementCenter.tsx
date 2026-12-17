@@ -1,7 +1,8 @@
+import { lazyWithReload } from '@/lib/lazyWithReload';
 import { ClientLoginActivity } from './ClientLoginActivity';
 import { MgmtTasks } from '@/components/mgmt-tasks/MgmtTasks';
 import { ListTodo } from 'lucide-react';
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import type { School } from '@/types/financial';
@@ -36,7 +37,7 @@ import { ClientRequestsList, SchoolProfileDialog } from '@/components/team/Clien
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { MoreHorizontal, LogIn } from 'lucide-react';
-const UsersConfigLazy = lazy(() => import('@/components/UsersConfig').then(m => ({ default: m.UsersConfig })));
+const UsersConfigLazy = lazyWithReload(() => import('@/components/UsersConfig').then(m => ({ default: m.UsersConfig })));
 import { Input } from '@/components/ui/input';
 import { Progress } from '@/components/ui/progress';
 import { ThemeToggle } from '@/components/ThemeToggle';

@@ -1,4 +1,6 @@
-import { lazy, Suspense, useState, useCallback, useEffect } from 'react';
+import { AppErrorBoundary } from '@/components/AppErrorBoundary';
+import { lazyWithReload } from '@/lib/lazyWithReload';
+import { Suspense, useState, useCallback, useEffect } from 'react';
 import { School } from '@/types/financial';
 import { TeamDeadlineNotice } from '@/components/TeamDeadlineNotice';
 import { TeamAlerts } from '@/components/team/TeamAlerts';
@@ -40,7 +42,7 @@ import { unansweredCount, type ClientPendingRow } from '@/lib/clientPending';
 import { motion, AnimatePresence } from 'framer-motion';
 
 const lazyNamed = <T extends Record<string, unknown>, K extends keyof T>(loader: () => Promise<T>, name: K) =>
-  lazy(async () => ({ default: (await loader())[name] as React.ComponentType<any> }));
+  lazyWithReload(async () => ({ default: (await loader())[name] as React.ComponentType<any> }));
 
 const Dashboard = lazyNamed(() => import('@/components/Dashboard'), 'Dashboard');
 const FileUpload = lazyNamed(() => import('@/components/FileUpload'), 'FileUpload');
@@ -210,6 +212,7 @@ function IndexBody({
   const [activeTab, setActiveTab] = useState<Tab>('dashboard');
   useEffect(() => { setHelpScreen(activeTab); return () => setHelpScreen(null); }, [activeTab]);
   const [realizadoView, setRealizadoView] = useState<RealizadoView>('relatorio');
+  useEffect(() => { window.dispatchEvent(new Event('app:screen-change')); }, [activeTab, appModule, realizadoView, school.id]);
   const [navOpen, setNavOpen] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
   const [scenario, setScenario] = useState<ScenarioType>('real');
@@ -443,7 +446,7 @@ function IndexBody({
                   exit={{ opacity: 0, y: -10 }}
                   transition={{ duration: 0.2 }}
                 >
-                  <Suspense fallback={<ScreenLoading />}>
+                  <AppErrorBoundary><Suspense fallback={<ScreenLoading />}>
                   {activeTab === 'dashboard' && <Dashboard schoolId={school.id} selectedMonth={selectedMonth} />}
                   {activeTab === 'daily_flow' && isQuintal(school.id) && <div className="mb-4"><SaldosBancosCard schoolId={school.id} compact /></div>}
                   {activeTab === 'daily_flow' && (
@@ -507,7 +510,7 @@ function IndexBody({
                   {activeTab === 'historico_financeiro' && <HistoricoFinanceiroConfig schoolId={school.id} onChanged={refresh} />}
                   {activeTab === 'modelos_financeiros' && <ModelosFinanceirosManager />}
                   {activeTab === 'empresa_modelo' && <EmpresaModeloConfig schoolId={school.id} onChanged={refresh} />}
-                  </Suspense>
+                  </Suspense></AppErrorBoundary>
                 </motion.div>
               </AnimatePresence>
             </main>
