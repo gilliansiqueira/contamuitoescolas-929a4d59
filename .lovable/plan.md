@@ -21,6 +21,40 @@ Hoje cada depósito de cartão do extrato fica pendente pelo valor total. O plan
 5. Quando todos os cartões do depósito estão baixados ou justificados, o depósito fica conciliado sozinho, com registro de quem baixou e quando.
 6. Depósito de cartão sem planilha, ou cuja soma não fecha, continua pendente pelo valor total, com aviso "Falta a planilha de recebimentos" ou com a diferença e as linhas que a causam.
 
+## Como vai aparecer na tela
+
+Fluxo Bancário › Movimentações — o depósito continua sendo uma linha só, com o valor do extrato, e ganha um selo e uma lista que abre embaixo:
+
+```text
+Data   Descrição                          Valor       Situação
+01/12  Stone Pagamento Crédito            5.249,28    Cartões: 7 de 11 baixados  [v]
+         Venda 28/11  Mastercard  Crédito 2/6   484,57   [x] baixado por Tamires 02/12
+         Venda 30/11  Visa        Débito  1/1   330,48   [ ] Baixei   Justificar
+         Venda 30/11  Elo         Crédito 1/3   512,00   [ ] Baixei   Justificar
+         ...                                             [Marcar selecionados]
+01/12  Recebimento vendas - Visa          857,09      Falta a planilha de recebimentos
+02/12  Recebimento vendas - Mastercard    535,68      Não fecha com a planilha: -12,40  [ver linhas]
+03/12  PIX recebido - Maria               300,00      Pendente (como hoje)
+```
+
+- Com planilha e tudo baixado: a linha aparece como conciliada, com "11 de 11 cartões".
+- Os cartões nunca viram linhas soltas na tabela nem somam nos totais de entradas; ficam sempre dentro do depósito.
+- O filtro "Pendentes" mostra os depósitos com cartão em aberto, sem planilha ou com diferença.
+
+Resumo de pendências da empresa (topo do Fluxo Bancário e fechamento do dia):
+
+```text
+Pendências até 03/12
+  Lançamentos do extrato ........ 6      R$ 4.120,00
+  Cartões a baixar .............. 9      R$ 3.310,55   (em 3 depósitos)
+  Depósitos sem planilha ........ 2      R$ 1.392,77
+Fechar o dia: bloqueado — faltam 9 cartões e 2 planilhas
+```
+
+Central (carteira e pendências anteriores): o número de pendências de cada empresa passa a ser lançamentos do extrato + cartões em aberto + depósitos sem planilha, com o detalhe ao passar o mouse; na lista de pendências anteriores cada cartão aparece com data, bandeira, valor e o depósito a que pertence.
+
+Aba Cartões: cada planilha enviada mostra quantos cartões ligou a depósitos, quantos já foram baixados e quais dias ficaram sem depósito correspondente.
+
 ## Garantias pedidas
 
 - Sem duplicar: um depósito conta ou pelo total (sem planilha) ou pelos cartões em aberto (com planilha), nunca pelos dois. Cada cartão só pode pertencer a um depósito e cada depósito a uma cobertura.
