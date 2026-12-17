@@ -65,11 +65,23 @@ Deno.serve(async req => {
     const { error: uploadError } = await admin.storage.from('bank-statements').upload(path, bytes, { contentType: file.type || 'application/octet-stream' });
     if (uploadError) return response({ error: 'Não foi possível guardar o arquivo. Nada foi importado.' }, 503);
     uploaded = path;
+    // Cobrança do BB: o extrato do próprio dia traz o valor sem a tarifa; o seguinte traz o valor cheio + tarifa.
+    // Depois de gravar, o banco de dados troca a linha provisória pela definitiva (regra e cópia de segurança ficam lá).
+    // Falha aqui não desfaz a importação: as duas linhas ficam como antes, para a equipe decidir.
+    const replaceProvisional = async (importId: string): Promise<number> => {
+      try {
+        const raw = (input.metadata as Record<string, unknown> | undefined)?.cobrancas_arquivo;
+        const charges = z.array(z.object({ data: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), valor: z.number().finite() })).max(2000).safeParse(raw);
+        if (!charges.success) return 0;
+        const { data: n, error: e } = await admin.rpc('bank_replace_provisional_charges', { _account: input.accountId, _import: importId, _file_charges: charges.data });
+        return e ? 0 : Number(n ?? 0);
+      } catch { return 0; }
+    };
     const { data, error } = await admin.rpc('commit_verified_bank_import', { _user: user.user.id, _school: input.schoolId, _account: input.accountId, _identity: identity ?? {}, _meta: { ...input.metadata, formato, file_name: file.name, file_path: path, file_hash: digest }, _rows: keptRows, _links: input.links ?? [] });
     if (error) {
       // A lost RPC response is not evidence of rollback: read back the exact hash/destination.
       const { data: committed, error: readError } = await admin.from('bank_statement_imports').select('id,file_path').eq('school_id', input.schoolId).eq('account_id', input.accountId).eq('file_hash', digest).maybeSingle();
-      if (committed?.file_path === path) { uploaded = undefined; return response({ ok: true, id: committed.id, identityStatus, warnings: check.warnings }); }
+      if (committed?.file_path === path) { uploaded = undefined; return response({ ok: true, id: committed.id, identityStatus, warnings: check.warnings, replacedCharges: await replaceProvisional(committed.id) }); }
       if (readError) { uploaded = undefined; return response({ error: 'Resultado incerto. Confira o histórico antes de tentar novamente.' }, 503); }
       const deterministic = /^22|^23|^42|^P0001$/.test(error.code ?? '');
       if (!deterministic && !committed) { uploaded = undefined; return response({ error: 'Resultado incerto. Confira o histórico antes de tentar novamente.' }, 503); }
@@ -77,7 +89,7 @@ Deno.serve(async req => {
       return response({ error: cleanupError ? 'Lote recusado; arquivo temporário aguarda limpeza. Nenhum movimento confirmado.' : 'Importação recusada. Confira destino, período e arquivo. Nenhum lote foi confirmado.' }, 409);
     }
     uploaded = undefined;
-    return response({ ok: true, id: data, identityStatus, warnings: check.warnings, ignoredBeforeStart: ignored });
+    return response({ ok: true, id: data, identityStatus, warnings: check.warnings, ignoredBeforeStart: ignored, replacedCharges: await replaceProvisional(data) });
   } catch {
     if (uploaded) return response({ error: 'Resultado incerto. Confira o histórico antes de tentar novamente.' }, 503);
     return response({ error: 'Não foi possível concluir a importação agora. Tente novamente.' }, 500);

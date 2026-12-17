@@ -1,5 +1,6 @@
 import { accountNumberIssue } from '@/lib/bankAccountNumber';
 import { fetchAllRows } from '@/lib/fetchAll';
+import { findProvisionalCharges, isBbCharge, isBbChargeFee, type ChargeRow } from '@/lib/bankStatements/provisionalCharge';
 import { useState, useEffect, useRef } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { validateAccountRegistration } from '@/lib/bankStatements/accountRegistration';
@@ -30,7 +31,7 @@ const db = supabase as any;
 interface Props { schoolId: string; accounts: BankAccount[]; txs?: BankTx[]; onViewAuto?: (importId: string, from: string, to: string) => void }
 
 interface Preview {
-  schoolId: string; accountId: string; generation: number; file: File; hash: string; result: BankParseResult; hashes: string[]; existing: Set<string>; kinds: MovementKind[]; linkRefs?: { id: string; bankRef: string; replace?: boolean; expectedBankRef?: string }[]; saldoAplicado: string; saldoCalc?: number;
+  schoolId: string; accountId: string; generation: number; file: File; hash: string; result: BankParseResult; hashes: string[]; existing: Set<string>; kinds: MovementKind[]; fileCharges?: { data: string; valor: number }[]; linkRefs?: { id: string; bankRef: string; replace?: boolean; expectedBankRef?: string }[]; saldoAplicado: string; saldoCalc?: number;
 }
 
 const lastDayPrevMonth = (() => { const d = new Date(); const x = new Date(d.getFullYear(), d.getMonth(), 0); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; })();
@@ -286,6 +287,30 @@ export function BankAccountsImports({ schoolId, accounts, txs = [], onViewAuto }
         const k: MovementKind = acc?.has_auto_invest ? detectMovementKind(t.descricao, t.tipo, pats) : 'normal';
         return k === 'normal' && detectOwnTransfer(t.descricao, own) ? 'transferencia' : k;
       });
+      // Cobrança do BB: o extrato do próprio dia traz o valor sem a tarifa; o seguinte traz o valor cheio + tarifa.
+      // A linha provisória já gravada será trocada pela definitiva no servidor — aqui só avisa e acerta o saldo esperado.
+      let provisional: ReturnType<typeof findProvisionalCharges> = [];
+      const fileCharges = result.transactions.filter(t => !t.futuro && t.tipo === 'entrada' && isBbCharge(t.descricao)).map(t => ({ data: t.data, valor: t.valor }));
+      {
+        const novas = result.transactions.map((t, i) => ({ t, i })).filter(x => !x.t.futuro && !existing.has(hashes[x.i]) && kinds[x.i] === 'normal'
+          && ((x.t.tipo === 'entrada' && isBbCharge(x.t.descricao)) || (x.t.tipo === 'saida' && isBbChargeFee(x.t.descricao))));
+        const dias = Array.from(new Set(novas.filter(x => x.t.tipo === 'entrada').map(x => x.t.data)));
+        if (dias.length && result.periodoFim) {
+          const gravadas = await fetchAllRows<any>('bank_transactions', q => q.eq('account_id', accountId).eq('is_forecast', false).eq('movement_kind', 'normal').is('transfer_pair_id', null).is('manual_pair_id', null).in('data', dias), 1000, 'id, data, tipo, valor, descricao, import_id');
+          const impIds = Array.from(new Set((gravadas ?? []).map((r: any) => r.import_id).filter(Boolean))) as string[];
+          const fimPorImport = new Map<string, string | null>();
+          for (let k = 0; k < impIds.length; k += 200) {
+            const { data: imps } = await db.from('bank_statement_imports').select('id, periodo_fim').in('id', impIds.slice(k, k + 200));
+            (imps ?? []).forEach((r: any) => fimPorImport.set(r.id, r.periodo_fim));
+          }
+          const rows: ChargeRow[] = [
+            ...(gravadas ?? []).map((r: any) => ({ id: r.id, data: r.data, tipo: r.tipo, valor: Number(r.valor), descricao: r.descricao ?? '', importId: r.import_id, periodoFim: fimPorImport.get(r.import_id) })),
+            ...novas.filter(x => dias.includes(x.t.data)).map(x => ({ id: `novo-${x.i}`, data: x.t.data, tipo: x.t.tipo, valor: x.t.valor, descricao: x.t.descricao, importId: 'arquivo', periodoFim: result.periodoFim })),
+          ];
+          provisional = findProvisionalCharges(rows, { importId: 'arquivo', charges: fileCharges }).filter(m => m.newId.startsWith('novo-') && !m.oldId.startsWith('novo-'));
+          if (provisional.length) result.avisos = [...(result.avisos ?? []), `${provisional.length} cobrança(s) provisória(s) do Banco do Brasil será(ão) substituída(s) pelo valor definitivo: ${provisional.map(m => `${m.data.split('-').reverse().join('/')} ${fmtBRL(m.oldValor)} → ${fmtBRL(m.newValor)} (tarifa ${fmtBRL(m.tarifa)})`).join('; ')}. A conciliação já feita é mantida.`];
+        }
+      }
       // Saldo em conta esperado = saldo inicial + movimento já gravado + movimento novo deste arquivo.
       let saldoCalc: number | undefined;
       if (acc && result.saldoFinalInformado !== undefined && result.saldoComAplicacaoInformado === undefined && result.periodoFim) {
@@ -293,7 +318,9 @@ export function BankAccountsImports({ schoolId, accounts, txs = [], onViewAuto }
         const gravados = await fetchAllRows<any>('bank_transactions', q => { let b = q.eq('account_id', accountId).eq('is_forecast', false).lte('data', fim); if (ini) b = b.gt('data', ini); return b; }, 1000, 'valor, tipo');
         const movG = (gravados ?? []).reduce((a: number, r: any) => a + (r.tipo === 'entrada' ? 1 : -1) * Number(r.valor), 0);
         const movN = result.transactions.reduce((a, t, i) => (t.futuro || existing.has(hashes[i]) || (acc.saldo_inicial_data && t.data <= acc.saldo_inicial_data)) ? a : a + (t.tipo === 'entrada' ? t.valor : -t.valor), 0);
-        saldoCalc = Math.round((Number(acc.saldo_inicial ?? 0) + movG + movN) * 100) / 100;
+        // A linha provisória sai quando a definitiva entra: não pode contar duas vezes no saldo esperado.
+        const movP = provisional.reduce((a, m) => (m.data <= fim && (!ini || m.data > ini)) ? a + m.oldValor : a, 0);
+        saldoCalc = Math.round((Number(acc.saldo_inicial ?? 0) + movG + movN - movP) * 100) / 100;
       }
       // Bradesco OFX com aplicação: o saldo do arquivo é o total (conta + aplicação). Em conta = calculado.
       // Reconhece pelo nome cadastrado na conta OU pelo código do banco no arquivo (BANKID 237) — contas sem o banco preenchido
@@ -308,7 +335,7 @@ export function BankAccountsImports({ schoolId, accounts, txs = [], onViewAuto }
         result.avisos = [...(result.avisos ?? []), 'Este OFX não traz saldo aplicado. Para registrar o aplicado, envie também o PDF do extrato ou informe o saldo pela opção autorizada no histórico.'];
       }
       if (!generation.current.current(run) || destination.current.schoolId !== schoolId || destination.current.accountId !== accountId) return;
-      setPreview({ schoolId, accountId, generation: run, file, hash, result, hashes, existing, kinds, linkRefs, saldoAplicado: '', saldoCalc });
+      setPreview({ schoolId, accountId, generation: run, file, hash, result, hashes, existing, kinds, linkRefs, saldoAplicado: '', saldoCalc, fileCharges });
     } catch (e: any) {
       toast.error(e.message ?? 'Erro ao ler o arquivo');
     } finally { if (generation.current.current(run)) setBusy(false); }
@@ -335,11 +362,12 @@ export function BankAccountsImports({ schoolId, accounts, txs = [], onViewAuto }
       const imp = await serverValidate(file, hash, 'confirm', { schoolId: preview.schoolId, accountId: preview.accountId }, {
         metadata: { periodo_inicio: result.periodoInicio ?? null, periodo_fim: result.periodoFim ?? null, total_linhas: result.transactions.length,
           duplicadas: result.transactions.length - novos.length, total_entradas: entradas, total_saidas: saidas,
-          saldo_final_informado: result.saldoFinalInformado ?? null, saldo_aplicado_informado: result.saldoComAplicacaoInformado ?? null, saldo_retido_informado: result.saldoRetidoInformado ?? null },
+          saldo_final_informado: result.saldoFinalInformado ?? null, saldo_aplicado_informado: result.saldoComAplicacaoInformado ?? null, saldo_retido_informado: result.saldoRetidoInformado ?? null, cobrancas_arquivo: (preview.fileCharges ?? []).slice(0, 2000) },
         rows: novos.map(({ t, h, k }) => ({ data: t.data, descricao: t.descricao, valor: t.valor, tipo: t.tipo, bank_ref: t.bankRef ?? null, dedup_hash: h, movement_kind: k, is_forecast: !!t.futuro })),
         links: preview.linkRefs ?? [],
       });
       if (imp?.ignoredBeforeStart) toast.info(`${imp.ignoredBeforeStart} lançamento(s) anteriores ao início do acompanhamento foram ignorados`, { duration: 10000 });
+      if (imp?.replacedCharges) toast.info(`${imp.replacedCharges} cobrança(s) provisória(s) do Banco do Brasil substituída(s) pelo valor definitivo`, { duration: 10000 });
       try { const np = await autoPairTransfers(schoolId); if (np) toast.info(`${np} transferência(s) entre contas pareadas com a outra ponta`); } catch { /* pareamento é opcional */ }
       const { data: counts } = await db.from('bank_statement_imports').select('inseridas,duplicadas').eq('id', imp.id).eq('account_id', preview.accountId).eq('school_id', preview.schoolId).maybeSingle();
       { const autoN = novos.filter(n => n.k === 'auto_aplicacao' || n.k === 'auto_resgate').length;
