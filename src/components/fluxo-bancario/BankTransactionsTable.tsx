@@ -19,6 +19,10 @@ import { Download, FileClock } from 'lucide-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSchoolFeature, useDataSource } from '@/hooks/useBankPilot';
 import { exportPendenciasXlsx } from '@/lib/bankStatements/exportPendencias';
+import { useCardCoverage } from '@/hooks/useCardCoverage';
+import { CardDepositCards } from './CardDepositCards';
+import { cardState, cardBadge, pendingSummary, blocksWholeReconcile } from '@/lib/cardDeposit';
+import { useAuth } from '@/hooks/useAuth';
 import { exportMovementsXlsx, type MovementExportRow, type AccountSummaryRow } from '@/lib/bankStatements/exportMovements';
 
 export interface TableFocus { importId: string; from: string; to: string; nonce: number }
@@ -86,6 +90,9 @@ export function BankTransactionsTable({ schoolId, accounts, txs, defaultFrom, de
   const [splitTx, setSplitTx] = useState<BankTx | null>(null);
   const [parts, setParts] = useState<{ valor: string; categoria: SplitCategoria; descricao: string; note: string }[]>([]);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  const [cardOpen, setCardOpen] = useState<Set<string>>(new Set());
+  const { isAdmin } = useAuth() as any;
+  const { data: cardCov = new Map() } = useCardCoverage(schoolId, !!isAdmin);
   const parseBR = (v: string) => { const n = Number(v.replace(/\./g, '').replace(',', '.')); return Number.isFinite(n) ? Math.round(n * 100) / 100 : 0; };
   const toBR = (n: number) => n.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const openSplit = (t: BankTx) => {
@@ -219,7 +226,9 @@ export function BankTransactionsTable({ schoolId, accounts, txs, defaultFrom, de
       toast.success(`Conciliação de ${fmtDate(closeTarget)} finalizada`);
     } catch (e: any) { toast.error(e.message ?? 'Erro ao finalizar'); }
   };
-  const semJust = txs.filter(t => needsJustification(t) && t.data <= closeTarget).length;
+  const pendSum = useMemo(() => pendingSummary(txs as any, cardCov, closeTarget), [txs, cardCov, closeTarget]);
+  const hasCardPend = pendSum.cartoes.n > 0 || pendSum.semPlanilha.n > 0;
+  const semJust = pendSum.bloqueios.lancamentos + pendSum.bloqueios.cartoes + pendSum.bloqueios.planilhas;
   const setPair = useSetTransferPair(schoolId);
 
   const accName = useMemo(() => new Map(accounts.map(a => [a.id, a.nome])), [accounts]);
@@ -313,6 +322,8 @@ export function BankTransactionsTable({ schoolId, accounts, txs, defaultFrom, de
   const apply = async (ids: string[], st: ReconStatus, note?: string | null) => {
     if (!ids.length) return;
     if (st === 'conciliado') {
+      const comCartao = ids.filter(id => blocksWholeReconcile(cardCov.get(id)));
+      if (comCartao.length) { toast.error(`${comCartao.length} depósito(s) de cartão têm cartões em aberto: dê baixa cartão por cartão (clique em "Cartões" na linha).`, { duration: 8000 }); setCardOpen(s => new Set([...s, ...comCartao])); return; }
       const semSub = txs.filter(t => ids.includes(t.id) && opSemSub(t));
       if (semSub.length) { toast.error(`Escolha a subcategoria da operação antes de conciliar (${semSub.length} lançamento(s)).`); return; }
     }
@@ -413,6 +424,7 @@ export function BankTransactionsTable({ schoolId, accounts, txs, defaultFrom, de
               ? <button type="button" className="ml-2 rounded bg-destructive px-1.5 py-0.5 text-xs font-semibold text-destructive-foreground" onClick={() => { setStatus('sem_justificativa'); setFrom(JUSTIFICATION_START); setTo(closeTarget); }}>{semJust} sem justificativa — ver</button>
               : <span className="ml-2 text-xs text-success">todas as pendências justificadas</span>
             : <span className="ml-2 text-xs text-muted-foreground">justificativa obrigatória a partir de {fmtDate(JUSTIFICATION_START)}</span>}
+          {hasCardPend && <span className="ml-2 text-xs text-muted-foreground" data-testid="resumo-pendencias-cartao">· Lançamentos do extrato: <strong className="text-foreground">{pendSum.lancamentos.n}</strong> ({fmtBRL(pendSum.lancamentos.valor)}) · Cartões a baixar: <strong className="text-foreground">{pendSum.cartoes.n}</strong> ({fmtBRL(pendSum.cartoes.valor)}, em {pendSum.cartoes.depositos} depósito{pendSum.cartoes.depositos === 1 ? '' : 's'}) · Depósitos sem planilha: <strong className="text-foreground">{pendSum.semPlanilha.n}</strong> ({fmtBRL(pendSum.semPlanilha.valor)})</span>}
           {lastClosure && <span className="ml-2 text-xs text-muted-foreground">· finalizado por {lastClosure.closed_by_email ?? '—'} em {fmtDateTime(lastClosure.closed_at)}</span>}
         </div>
         <Button size="sm" variant={lastClosure ? 'outline' : 'default'} disabled={closeDay.isPending} onClick={runCloseDay}><CalendarCheck className="mr-1 h-4 w-4" />{lastClosure ? 'Finalizar de novo' : 'Finalizar conciliação do dia'}</Button>
@@ -505,6 +517,9 @@ export function BankTransactionsTable({ schoolId, accounts, txs, defaultFrom, de
                  <td className="p-2 text-right tabular-nums text-destructive whitespace-nowrap">{t.tipo === 'saida' ? fmtBRL(displayedValue(t)) : ''}</td>
                 <td className="p-2 text-right tabular-nums whitespace-nowrap">{fmtBRL(balances.get(t.id) ?? 0)}</td>
                 <td className="p-2"><StatusBadge status={t.recon_status} />
+                  {(() => { const cv = cardCov.get(t.id); const st = cardState(cv); if (!st) return null;
+                    const tone = st === 'baixado' ? 'bg-success/15 text-success' : st === 'aberto' ? 'bg-warning/20 text-warning' : 'bg-destructive/15 text-destructive';
+                    return <button type="button" data-testid="selo-cartoes" onClick={() => setCardOpen(s => { const n = new Set(s); n.has(t.id) ? n.delete(t.id) : n.add(t.id); return n; })} className={`mt-1 flex items-center gap-0.5 whitespace-nowrap rounded px-1.5 py-0.5 text-left text-[10px] font-semibold ${tone}`}>{cardOpen.has(t.id) ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}{cardBadge(cv)}</button>; })()}
                   {niboSet.has(t.id) && <button type="button" onClick={() => toggleNibo([t.id], false)} title="Baixado aqui, mas ainda não conciliado no Nibo. Clique quando conciliar." className="mt-1 block whitespace-nowrap rounded bg-warning/20 px-1.5 py-0.5 text-[10px] font-semibold text-warning">Falta no Nibo</button>}
                   {t.recon_status === 'pendente' && t.justification_reason_id
                     ? <button type="button" onClick={() => openJustify([t.id])} className="mt-1 block max-w-40 truncate rounded bg-info/15 px-1.5 py-0.5 text-left text-[10px] font-semibold text-info" title={`${reasonName.get(t.justification_reason_id) ?? ''}${t.justification_note ? ` — ${t.justification_note}` : ''}${t.justified_at ? ` · ${fmtDateTime(t.justified_at)}` : ''}`}>{reasonName.get(t.justification_reason_id) ?? 'Justificado'}</button>
@@ -513,6 +528,7 @@ export function BankTransactionsTable({ schoolId, accounts, txs, defaultFrom, de
                 <td className="p-2 text-[11px] leading-tight">{t.recon_by_email ? <><div className="max-w-36 truncate" title={t.recon_by_email}>{t.recon_by_email}</div><div className="text-muted-foreground whitespace-nowrap">{fmtDateTime(t.recon_at)}</div></> : <span className="text-muted-foreground">—</span>}</td>
                 <td className="p-2"><Button size="sm" variant="ghost" className={`h-7 px-1.5 ${t.recon_note ? 'text-primary' : 'text-muted-foreground'}`} title={t.recon_note || 'Adicionar observação'} aria-label="Observação" onClick={() => { setNoteTx(t); setNoteText(t.recon_note ?? ''); }}><MessageSquare className={`h-4 w-4 ${t.recon_note ? 'fill-primary/20' : ''}`} /></Button></td>
               </tr>
+                 {cardOpen.has(t.id) && cardCov.get(t.id) && <tr className="bg-muted/20"><td className="sticky left-0 bg-card" /><td colSpan={10}><CardDepositCards schoolId={schoolId} coverage={cardCov.get(t.id)!} day={t.data} /></td></tr>}
                  {(expanded.has(t.id) || financialFilter) && (financialFilter ? visibleParts(t) : t.splits ?? []).map(sp => (
                 <tr key={sp.id} className={`text-xs ${cat === 'ignorar' && sp.categoria === 'ignorar' ? 'bg-warning/15 font-semibold' : 'bg-muted/20'}`}>
                   <td className="sticky left-0 bg-card" /><td /><td />
@@ -556,15 +572,15 @@ export function BankTransactionsTable({ schoolId, accounts, txs, defaultFrom, de
 
       <Dialog open={!!missing} onOpenChange={o => !o && setMissing(null)}>
         <DialogContent className="max-w-2xl">
-          <DialogHeader><DialogTitle>Não dá para finalizar: {missing?.length} pendência(s) sem justificativa</DialogTitle></DialogHeader>
-          <p className="text-sm text-muted-foreground">Toda pendência a partir de {fmtDate(JUSTIFICATION_START)} precisa de um motivo antes de finalizar o dia.</p>
+          <DialogHeader><DialogTitle>Não dá para finalizar: {missing?.length} pendência(s) sem baixa nem justificativa</DialogTitle></DialogHeader>
+          <p className="text-sm text-muted-foreground">Toda pendência a partir de {fmtDate(JUSTIFICATION_START)} precisa de um motivo antes de finalizar o dia. Cartões precisam ser baixados (ou justificados) dentro do depósito, e depósito de cartão sem planilha precisa da planilha de recebimentos.</p>
           <div className="max-h-80 overflow-auto rounded border border-border">
             <table className="w-full text-xs"><thead className="bg-muted text-muted-foreground"><tr><th className="p-2 text-left">Data</th><th className="p-2 text-left">Conta</th><th className="p-2 text-left">Descrição</th><th className="p-2 text-right">Valor</th></tr></thead>
-              <tbody>{missing?.map(m => <tr key={m.transaction_id} className="border-t border-border"><td className="p-2">{fmtDate(m.data)}</td><td className="p-2">{m.account_name ?? '—'}</td><td className="p-2">{m.descricao}</td><td className={`p-2 text-right tabular-nums ${m.tipo === 'entrada' ? 'text-success' : 'text-destructive'}`}>{m.tipo === 'entrada' ? '' : '-'}{fmtBRL(Number(m.valor))}</td></tr>)}</tbody></table>
+              <tbody>{missing?.map((m, i) => <tr key={`${m.transaction_id}-${i}`} className="border-t border-border"><td className="p-2">{fmtDate(m.data)}</td><td className="p-2">{m.account_name ?? '—'}</td><td className="p-2">{m.descricao}</td><td className={`p-2 text-right tabular-nums ${m.tipo === 'entrada' ? 'text-success' : 'text-destructive'}`}>{m.tipo === 'entrada' ? '' : '-'}{fmtBRL(Number(m.valor))}</td></tr>)}</tbody></table>
           </div>
           <DialogFooter>
             <Button variant="ghost" onClick={() => setMissing(null)}>Fechar</Button>
-            <Button onClick={() => { const ids = (missing ?? []).map(m => m.transaction_id); setMissing(null); openJustify(ids); }}>Justificar todas</Button>
+            <Button onClick={() => { const ids = [...new Set((missing ?? []).map(m => m.transaction_id))]; setMissing(null); openJustify(ids); }}>Justificar todas</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

@@ -1093,6 +1093,20 @@
       "when": 1797521287191,
       "tag": "0155_bank_replace_provisional_charges",
       "breakpoints": true
+    },
+    {
+      "idx": 156,
+      "version": "7",
+      "when": 1797531094391,
+      "tag": "0156_card_deposit_coverage",
+      "breakpoints": true
+    },
+    {
+      "idx": 157,
+      "version": "7",
+      "when": 1797531252403,
+      "tag": "0157_card_recon_start_and_pending_count",
+      "breakpoints": true
     }
   ]
 }

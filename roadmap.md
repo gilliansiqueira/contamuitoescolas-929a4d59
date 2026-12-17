@@ -24,3 +24,12 @@
 ## Quintal de Casa — despesas de novembro/2026
 - [x] Importar 521 despesas (R$ 219.087,23), retirando só as três cópias autorizadas e excluindo dezembro.
 - [x] Conferir totais por categoria, preservar entradas e passeios e verificar Dados (521 despesas) e Fluxo Diário de novembro com conta temporária.
+
+## Pendências de cartão por cartão (planilha da maquininha)
+- [x] 1. Investigar os dias que não fecham e definir a regra de ligação depósito × cartões (por maquininha, bandeira e produto; 94% dos cartões pagos de out–dez ligam)
+- [x] 2. Planilhas Stone relidas pelo conteúdo original no servidor (colunas trocadas deixam de afetar)
+- [x] 3. Regra de ligação no servidor + contagem única de pendências (ensaio com Cuiabá Jardim Itália: 58 → 98 = 58 − 14 depósitos + 54 cartões)
+- [x] 4. Tela: cartões dentro do depósito, baixa cartão por cartão, justificativa e avisos (falta ver com depósito real a partir de 18/12)
+- [x] 5. Fechamento do dia travado e Central usando a contagem única
+- [x] 6. Vale só para depósitos a partir de 18/12/2026 (pedido da Bruna); anteriores seguem do jeito antigo — contagem antiga conferida idêntica em todas as empresas
+- [ ] 7. Estender a Rede, PagSeguro, Getnet, Sicredi e Asaas após conferir cada formato

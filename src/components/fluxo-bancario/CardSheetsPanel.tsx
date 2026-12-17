@@ -9,8 +9,10 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
-import { CARD_FIELDS, detectHeader, parseCsvText, decodeCsvBytes, parseCardSheet, suspectLines, isIdHeader, type ColumnMap, type CardSheetResult } from '@/lib/cardSheetParse';
+import { CARD_FIELDS, detectHeader, parseCsvText, decodeCsvBytes, parseCardSheet, suspectLines, incoherentLines, isIdHeader, type ColumnMap, type CardSheetResult } from '@/lib/cardSheetParse';
 import { fmtBRL, fmtDate } from './shared';
+import { useCardCoverage } from '@/hooks/useCardCoverage';
+import { CARD_RECON_START } from '@/lib/cardDeposit';
 
 const db = supabase as any;
 type Kind = 'recebimento' | 'venda';
@@ -28,6 +30,7 @@ function Uploader({ schoolId, kind, onDone }: { schoolId: string; kind: Kind; on
   const [headerRow, setHeaderRow] = useState(0);
   const [map, setMap] = useState<ColumnMap>({});
   const [saving, setSaving] = useState(false);
+  const qc = useQueryClient();
 
   const pick = async (f: File) => {
     const buf = await f.arrayBuffer();
@@ -49,7 +52,7 @@ function Uploader({ schoolId, kind, onDone }: { schoolId: string; kind: Kind; on
 
   const res: CardSheetResult | null = file ? parseCardSheet(file.rows, headerRow, map, kind) : null;
   const useBruto = map.bruto !== undefined;
-  const blocked = !res || !adq || res.rows.length === 0 || Math.abs(res.diff) >= 0.01 || res.sciLines.length > 0 || (map.bruto === undefined && map.liquido === undefined);
+  const blocked = !res || !adq || res.rows.length === 0 || Math.abs(res.diff) >= 0.01 || res.sciLines.length > 0 || incoherentLines(res).length > 0 || (map.bruto === undefined && map.liquido === undefined);
   const header = file ? (file.rows[headerRow] ?? []).map(c => String(c ?? '')) : [];
 
   const save = async () => {
@@ -79,6 +82,7 @@ function Uploader({ schoolId, kind, onDone }: { schoolId: string; kind: Kind; on
       }
       await db.from('card_sheet_imports').update({ rows_count: novas }).eq('id', imp.id);
       toast.success(`${novas} linhas gravadas${novas < payload.length ? ` (${payload.length - novas} já existiam)` : ''}.`);
+      qc.invalidateQueries({ queryKey: ['cardCoverage', schoolId] }); qc.invalidateQueries({ queryKey: ['bankTransactions', schoolId] });
       setFile(null); onDone();
     } catch (e: any) { toast.error(e.message); } finally { setSaving(false); }
   };
@@ -118,6 +122,12 @@ function Uploader({ schoolId, kind, onDone }: { schoolId: string; kind: Kind; on
             <div className="rounded-md border border-destructive/40 bg-destructive/10 p-2 text-destructive">
               <p className="flex items-center gap-1 font-medium"><AlertTriangle className="h-4 w-4" /> Stone ID abreviado pelo Excel (ex.: 4,14627E+13) em {res.sciLines.length} linha(s). Baixe de novo da maquininha sem abrir no Excel. Importação bloqueada.</p>
               <p className="mt-1 text-xs">Linhas: {res.sciLines.slice(0, 40).join(', ')}{res.sciLines.length > 40 ? '…' : ''}</p>
+            </div>
+          )}
+          {incoherentLines(res).length > 0 && (
+            <div className="rounded-md border border-destructive/40 bg-destructive/10 p-2 text-destructive">
+              <p className="flex items-center gap-1 font-medium"><AlertTriangle className="h-4 w-4" /> Em {incoherentLines(res).length} linha(s) o valor líquido é maior que o bruto: as colunas parecem trocadas. Confira "Colunas reconhecidas". Importação bloqueada.</p>
+              <p className="mt-1 text-xs">Linhas: {incoherentLines(res).slice(0, 40).map(r => r.line).join(', ')}{incoherentLines(res).length > 40 ? '…' : ''}</p>
             </div>
           )}
           <Collapsible>
@@ -212,10 +222,32 @@ function Section({ schoolId, kind, title, icon: Icon, hint }: { schoolId: string
   );
 }
 
+function CardProcessSummary({ schoolId }: { schoolId: string }) {
+  const { data: cov } = useCardCoverage(schoolId);
+  const list = [...(cov?.values() ?? [])];
+  const groups = new Map<string, { open: number; total: number }>();
+  for (const c of list) if (c.group_id) groups.set(c.group_id, { open: c.cards_open, total: c.cards_total });
+  const open = [...groups.values()].reduce((s, g) => s + g.open, 0);
+  const total = [...groups.values()].reduce((s, g) => s + g.total, 0);
+  return (
+    <div className="rounded-lg border border-border bg-card p-3 text-sm" data-testid="resumo-processo-cartoes">
+      <p className="font-medium text-foreground">Baixa de cartões pela planilha — vale para depósitos a partir de {fmtDate(CARD_RECON_START)}</p>
+      <p className="mt-1 text-xs text-muted-foreground">Envie aqui a planilha de recebimentos da Stone. Cada depósito de cartão do extrato é aberto em cartões na aba Movimentações, para dar baixa um a um. Depósitos anteriores seguem como antes.</p>
+      <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <Stat l="Depósitos cobertos" v={String(list.filter(c => c.group_id).length)} />
+        <Stat l="Cartões baixados" v={`${total - open} de ${total}`} />
+        <Stat l="Cartões a baixar" v={String(open)} />
+        <Stat l="Depósitos sem planilha" v={String(list.filter(c => c.sem_planilha).length)} />
+      </div>
+    </div>
+  );
+}
+
 /** Aba "Cartões": planilhas das adquirentes e de vendas, só para conferência (não entram em receita, despesa nem saldo). */
 export function CardSheetsPanel({ schoolId }: { schoolId: string }) {
   return (
     <div className="space-y-4">
+      <CardProcessSummary schoolId={schoolId} />
       <p className="text-xs text-muted-foreground">Material de conferência dos cartões. Nada aqui altera receitas, despesas ou saldo — o valor oficial continua vindo do extrato.</p>
       <div className="grid gap-4 lg:grid-cols-2">
         <Section schoolId={schoolId} kind="recebimento" title="Recebimentos das adquirentes" icon={CreditCard} hint="Planilha de recebimentos/agenda da maquininha (Stone, Cielo, Getnet…)." />

@@ -161,3 +161,8 @@ export function suspectLines(res: CardSheetResult, useBruto: boolean): CardRow[]
   const hit = res.rows.filter(r => Math.abs(Math.abs((useBruto ? r.bruto : r.liquido) ?? 0) - Math.abs(res.diff)) < 0.01);
   return hit.length ? hit : res.rows.filter(r => r.line > 0 && ((useBruto ? r.bruto : r.liquido) ?? 0) < 0);
 }
+
+/** Linhas em que o líquido é maior que o bruto: sinal de colunas trocadas no mapeamento. */
+export function incoherentLines(res: CardSheetResult): CardRow[] {
+  return res.rows.filter(r => r.bruto !== null && r.liquido !== null && r.bruto > 0 && r.liquido > r.bruto + 0.01);
+}

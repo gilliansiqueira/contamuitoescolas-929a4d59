@@ -1505,6 +1505,116 @@ export type Database = {
           },
         ]
       }
+      card_deposit_coverage: {
+        Row: {
+          bank_transaction_id: string
+          created_at: string
+          dia: string
+          diferenca: number
+          group_id: string
+          id: string
+          nivel: string
+          school_id: string
+          total_banco: number
+          total_planilha: number
+        }
+        ComputedFields: never
+        Insert: {
+          bank_transaction_id: string
+          created_at?: string
+          dia: string
+          diferenca?: number
+          group_id: string
+          id?: string
+          nivel: string
+          school_id: string
+          total_banco: number
+          total_planilha: number
+        }
+        Update: {
+          bank_transaction_id?: string
+          created_at?: string
+          dia?: string
+          diferenca?: number
+          group_id?: string
+          id?: string
+          nivel?: string
+          school_id?: string
+          total_banco?: number
+          total_planilha?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "card_deposit_coverage_bank_transaction_id_fkey"
+            columns: ["bank_transaction_id"]
+            isOneToOne: true
+            referencedRelation: "bank_transactions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "card_deposit_coverage_school_id_fkey"
+            columns: ["school_id"]
+            isOneToOne: false
+            referencedRelation: "schools"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      card_row_settlements: {
+        Row: {
+          adquirente: string
+          card_key: string
+          id: string
+          note: string | null
+          reason_id: string | null
+          school_id: string
+          settled_at: string
+          settled_by: string | null
+          settled_by_email: string | null
+          status: string
+        }
+        ComputedFields: never
+        Insert: {
+          adquirente: string
+          card_key: string
+          id?: string
+          note?: string | null
+          reason_id?: string | null
+          school_id: string
+          settled_at?: string
+          settled_by?: string | null
+          settled_by_email?: string | null
+          status: string
+        }
+        Update: {
+          adquirente?: string
+          card_key?: string
+          id?: string
+          note?: string | null
+          reason_id?: string | null
+          school_id?: string
+          settled_at?: string
+          settled_by?: string | null
+          settled_by_email?: string | null
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "card_row_settlements_reason_id_fkey"
+            columns: ["reason_id"]
+            isOneToOne: false
+            referencedRelation: "recon_justification_reasons"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "card_row_settlements_school_id_fkey"
+            columns: ["school_id"]
+            isOneToOne: false
+            referencedRelation: "schools"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       card_sheet_imports: {
         Row: {
           adquirente: string
@@ -1570,6 +1680,9 @@ export type Database = {
           adquirente: string
           bandeira: string | null
           bruto: number | null
+          card_key: string | null
+          categoria: string | null
+          coverage_group_id: string | null
           data_pagamento: string | null
           data_venda: string | null
           forma: string | null
@@ -1578,19 +1691,25 @@ export type Database = {
           liquido: number | null
           nsu: string | null
           origem_upload_id: string
+          original_cols: Json | null
           parcela: string | null
           raw: NonNullable<Json>
           row_key: string
           school_id: string
+          situacao: string | null
           source_file: string
           source_kind: string
           taxa: number | null
+          terminal: string | null
         }
         ComputedFields: never
         Insert: {
           adquirente: string
           bandeira?: string | null
           bruto?: number | null
+          card_key?: string | null
+          categoria?: string | null
+          coverage_group_id?: string | null
           data_pagamento?: string | null
           data_venda?: string | null
           forma?: string | null
@@ -1599,18 +1718,24 @@ export type Database = {
           liquido?: number | null
           nsu?: string | null
           origem_upload_id: string
+          original_cols?: Json | null
           parcela?: string | null
           raw?: NonNullable<Json>
           row_key: string
           school_id: string
+          situacao?: string | null
           source_file: string
           source_kind: string
           taxa?: number | null
+          terminal?: string | null
         }
         Update: {
           adquirente?: string
           bandeira?: string | null
           bruto?: number | null
+          card_key?: string | null
+          categoria?: string | null
+          coverage_group_id?: string | null
           data_pagamento?: string | null
           data_venda?: string | null
           forma?: string | null
@@ -1619,13 +1744,16 @@ export type Database = {
           liquido?: number | null
           nsu?: string | null
           origem_upload_id?: string
+          original_cols?: Json | null
           parcela?: string | null
           raw?: NonNullable<Json>
           row_key?: string
           school_id?: string
+          situacao?: string | null
           source_file?: string
           source_kind?: string
           taxa?: number | null
+          terminal?: string | null
         }
         Relationships: [
           {
@@ -9130,6 +9258,12 @@ export type Database = {
     }
     Functions: {
       _access_can: { Args: { _school: string }; Returns: boolean }
+      _card_refresh_coverage: { Args: { _school: string }; Returns: number }
+      _card_sync_deposit_status: {
+        Args: { _school: string }
+        Returns: undefined
+      }
+      _card_team_ok: { Args: { _school: string }; Returns: boolean }
       _refresh_report_progress: {
         Args: { _month: string; _school_id: string }
         Returns: number
@@ -9224,6 +9358,62 @@ export type Database = {
         Returns: boolean
       }
       can_view_team_time: { Args: Record<PropertyKey, never>; Returns: boolean }
+      card_coverage_summary: {
+        Args: { _school: string }
+        Returns: {
+          cards_open: number
+          cards_total: number
+          cards_unjustified: number
+          diferenca: number
+          group_id: string
+          nivel: string
+          open_valor: number
+          sem_planilha: boolean
+          sobra_banco: number
+          sobra_planilha: number
+          transaction_id: string
+        }[]
+      }
+      card_date: { Args: { _j: Json }; Returns: string }
+      card_group_cards: {
+        Args: { _day?: string; _group: string; _school: string }
+        Returns: {
+          bandeira: string
+          bruto: number
+          categoria: string
+          data_pagamento: string
+          data_venda: string
+          forma: string
+          id: string
+          liquido: number
+          note: string
+          parcela: string
+          precisa_baixa: boolean
+          reason_id: string
+          settled_at: string
+          settled_by_email: string
+          situacao: string
+          status: string
+          terminal: string
+        }[]
+      }
+      card_like: { Args: { _d: string }; Returns: boolean }
+      card_money: { Args: { _j: Json }; Returns: number }
+      card_norm_key: { Args: { _k: string }; Returns: string }
+      card_raw_get: { Args: { _key: string; _raw: Json }; Returns: Json }
+      card_recon_start: { Args: Record<PropertyKey, never>; Returns: string }
+      card_refresh_coverage: { Args: { _school: string }; Returns: number }
+      card_settle: {
+        Args: {
+          _action: string
+          _note?: string
+          _reason?: string
+          _row_ids: string[]
+          _school: string
+        }
+        Returns: number
+      }
+      card_text: { Args: { _j: Json }; Returns: string }
       client_pending_outflows: {
         Args: { _school_id: string }
         Returns: {
@@ -9464,6 +9654,22 @@ export type Database = {
           item_name: string
           n: number
           tipo: string
+        }[]
+      }
+      recon_pending_items: {
+        Args: { _from?: string; _school: string; _until: string }
+        Returns: {
+          account_name: string
+          card_row_id: string
+          data: string
+          descricao: string
+          justified: boolean
+          kind: string
+          note: string
+          reason_id: string
+          tipo: string
+          transaction_id: string
+          valor: number
         }[]
       }
       refresh_bank_cashflow_status: {
