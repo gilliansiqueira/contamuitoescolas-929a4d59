@@ -747,6 +747,20 @@ export function FileUpload({ schoolId, onImported }: FileUploadProps) {
       let removedCount = 0;
       let usedCutoff: string | undefined;
       const isProjectionType = PROJECTION_REPLACE_TYPES.has(selectedType.key);
+      // Cria o registro de upload ANTES das entradas para satisfazer a FK
+      // financial_entries.origem_upload_id → upload_records.id
+      await addUploadMut.mutateAsync({
+        id: uploadId,
+        school_id: schoolId,
+        fileName,
+        tipo: selectedType.key,
+        uploadedAt: new Date().toISOString(),
+        recordCount: preview.length,
+      });
+      await addEntriesMut.mutateAsync(entriesWithUploadId);
+
+      // Grava o envio novo ANTES de remover a previsão antiga: se a gravação falhar no meio,
+      // a previsão anterior continua no lugar em vez de a empresa ficar sem valores.
       if (isProjectionType && cutoffDate) {
         // Floor de segurança: nunca apaga projeções anteriores a hoje (a menos que o usuário tenha
         // pedido explicitamente "Substituir tudo" com o sentinel 0000-01-01).
@@ -761,22 +775,12 @@ export function FileUpload({ schoolId, onImported }: FileUploadProps) {
           .eq('tipo_registro', 'projetado')
           .eq('editado_manualmente', false)
           .gte('data', effectiveCutoff)
+          .or(`origem_upload_id.is.null,origem_upload_id.neq.${uploadId}`)
           .select('id');
-        if (delErr) throw delErr;
+        if (delErr) throw new Error('os novos lançamentos foram gravados, mas a previsão anterior não pôde ser removida. Envie o mesmo arquivo de novo para concluir a substituição.');
         removedCount = deleted?.length ?? 0;
       }
 
-      // Cria o registro de upload ANTES das entradas para satisfazer a FK
-      // financial_entries.origem_upload_id → upload_records.id
-      await addUploadMut.mutateAsync({
-        id: uploadId,
-        school_id: schoolId,
-        fileName,
-        tipo: selectedType.key,
-        uploadedAt: new Date().toISOString(),
-        recordCount: preview.length,
-      });
-      await addEntriesMut.mutateAsync(entriesWithUploadId);
 
       // CONSOLIDAÇÃO AUTOMÁTICA para Fluxo (realizado)
       let consolidatedMonths = 0;

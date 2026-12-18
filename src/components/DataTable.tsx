@@ -144,8 +144,9 @@ export function DataTable({ schoolId, selectedMonth, onDataChanged }: DataTableP
   const confirmDelete = async () => {
     if (!deleteId) return;
     try {
+      const alvo = withBalance.find(e => e.id === deleteId);
       await deleteEntryMut.mutateAsync(deleteId);
-      await addAuditMut.mutateAsync({ school_id: schoolId, action: 'delete', description: 'Lançamento excluído' });
+      await addAuditMut.mutateAsync({ school_id: schoolId, action: 'delete', description: alvo ? `Lançamento excluído: ${alvo.data} ${alvo.descricao} ${Number(alvo.valor).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })} [${alvo.origem}]` : 'Lançamento excluído' });
       setDeleteId(null); onDataChanged();
       toast.success('Lançamento excluído');
     } catch { toast.error('Erro ao excluir'); }
@@ -167,10 +168,15 @@ export function DataTable({ schoolId, selectedMonth, onDataChanged }: DataTableP
   const confirmBulkDelete = async () => {
     try {
       const ids = Array.from(selectedIds);
+      const alvos = withBalance.filter(e => selectedIds.has(e.id));
+      const datas = alvos.map(e => e.data).sort();
+      const resumo = alvos.length
+        ? ` — de ${datas[0]} a ${datas[datas.length - 1]}, total ${alvos.reduce((t, e) => t + Number(e.valor), 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}, origens: ${[...new Set(alvos.map(e => e.origem))].join(', ')}`
+        : '';
       for (const id of ids) {
         await deleteEntryMut.mutateAsync(id);
       }
-      await addAuditMut.mutateAsync({ school_id: schoolId, action: 'delete', description: `${ids.length} lançamentos excluídos em massa` });
+      await addAuditMut.mutateAsync({ school_id: schoolId, action: 'delete', description: `${ids.length} lançamentos excluídos em massa${resumo}` });
       setSelectedIds(new Set()); setBulkDeleteOpen(false); onDataChanged();
       toast.success(`${ids.length} lançamentos excluídos`);
     } catch { toast.error('Erro ao excluir em massa'); }
