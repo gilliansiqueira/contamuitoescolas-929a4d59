@@ -24,3 +24,15 @@ function addDays(iso: string, n: number): string {
   d.setUTCDate(d.getUTCDate() + n);
   return d.toISOString().slice(0, 10);
 }
+
+/** Data de hoje (AAAA-MM-DD) no horário de Brasília — em UTC, depois das 21h já seria "amanhã". */
+export function todayInSaoPaulo(now: Date = new Date()): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(now);
+}
+
+/** Texto do registro de ações para a opção escolhida ao enviar uma projeção. */
+export function replaceChoiceNote(cutoffDate: string | null, removed: number, effectiveCutoff?: string): string {
+  if (!cutoffDate) return ' — somou ao existente (nenhuma projeção anterior removida)';
+  if (cutoffDate === '0000-01-01') return ` — substituiu a projeção inteira (${removed} removida(s))`;
+  return ` — substituiu ${removed} projeção(ões) a partir de ${effectiveCutoff ?? cutoffDate}`;
+}

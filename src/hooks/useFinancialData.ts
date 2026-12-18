@@ -1,3 +1,4 @@
+import { todayInSaoPaulo } from '@/lib/projectionReplace';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import type { FinancialEntry, School, TypeClassification, PaymentDelayRule, ExclusionRule, UploadRecord, AuditLogEntry } from '@/types/financial';
@@ -321,18 +322,60 @@ export function useAddUpload() {
   });
 }
 
+export interface UploadImpact {
+  total: number;
+  /** Lançamentos com data anterior a hoje — não voltam com um arquivo novo só de contas em aberto. */
+  past: number;
+  from: string | null;
+  to: string | null;
+}
+
+/** O que será apagado ao excluir um envio: quantidade, período e quantos são de dias já passados. */
+export async function fetchUploadImpact(uploadId: string): Promise<UploadImpact> {
+  const base = () => supabase.from('financial_entries').select('id', { count: 'exact', head: true }).eq('origem_upload_id', uploadId);
+  const edge = (ascending: boolean) => supabase.from('financial_entries').select('data').eq('origem_upload_id', uploadId).order('data', { ascending }).limit(1);
+  const [all, past, first, last] = await Promise.all([base(), base().lt('data', todayInSaoPaulo()), edge(true), edge(false)]);
+  const err = all.error || past.error || first.error || last.error;
+  if (err) throw err;
+  return { total: all.count ?? 0, past: past.count ?? 0, from: first.data?.[0]?.data ?? null, to: last.data?.[0]?.data ?? null };
+}
+
+export function useUploadImpact(uploadId: string | null) {
+  return useQuery({
+    queryKey: ['uploadImpact', uploadId],
+    queryFn: () => fetchUploadImpact(uploadId as string),
+    enabled: !!uploadId,
+    staleTime: 0,
+  });
+}
+
 export function useDeleteUpload() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (uploadId: string) => {
+      // Levanta o que vai sair ANTES de apagar, para a exclusão ficar registrada (quem, o quê, período).
+      const { data: rec, error: e0 } = await supabase.from('upload_records').select('school_id, file_name, tipo').eq('id', uploadId).maybeSingle();
+      if (e0) throw e0;
+      const impact = await fetchUploadImpact(uploadId);
+      const { data: auth } = await supabase.auth.getUser();
       const { error: e1 } = await supabase.from('financial_entries').delete().eq('origem_upload_id', uploadId);
       if (e1) throw e1;
       const { error: e2 } = await supabase.from('upload_records').delete().eq('id', uploadId);
       if (e2) throw e2;
+      if (rec?.school_id) {
+        const br = (d: string | null) => (d ? d.split('-').reverse().join('/') : '—');
+        const { error: e3 } = await supabase.from('audit_log').insert({
+          school_id: rec.school_id,
+          action: 'upload_excluido',
+          description: `Envio excluído por ${auth?.user?.email ?? 'usuário desconhecido'}: "${rec.file_name}" (${rec.tipo}) — ${impact.total} lançamento(s) apagado(s), de ${br(impact.from)} a ${br(impact.to)}, ${impact.past} de dias já passados`,
+        });
+        if (e3) console.error('Falha ao registrar a exclusão do envio:', e3);
+      }
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['uploads'] });
       qc.invalidateQueries({ queryKey: ['entries'] });
+      qc.invalidateQueries({ queryKey: ['auditLog'] });
     },
   });
 }

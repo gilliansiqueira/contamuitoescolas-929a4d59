@@ -38,3 +38,5 @@
 - [x] Proteger todas as telas carregadas sob demanda e importações auxiliares, sem alterar dados.
 - [x] Exibir mensagem de recuperação e conferir versão ao navegar.
 - [x] Testar recarga única e mensagem de erro na prévia (aviso e import real ausente; tentativa manual recupera a tela).
+
+- [ ] São Carlos: repor saídas previstas de 26/11 a 17/12 (aguarda arquivo de Contas a Pagar de 02/12 da Bruna); importar só esse intervalo, rastreável.

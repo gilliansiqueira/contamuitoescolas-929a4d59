@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useUploads, useDeleteUpload } from '@/hooks/useFinancialData';
+import { useUploads, useDeleteUpload, useUploadImpact } from '@/hooks/useFinancialData';
 import { UPLOAD_TYPES } from '@/types/financial';
 import { motion } from 'framer-motion';
 import { Trash2, FileSpreadsheet, History } from 'lucide-react';
@@ -18,6 +18,8 @@ export function UploadHistory({ schoolId, onDataChanged }: UploadHistoryProps) {
   const { data: uploads = [], isLoading } = useUploads(schoolId);
   const deleteUpload = useDeleteUpload();
   const [deleteId, setDeleteId] = useState<string | null>(null);
+  const impact = useUploadImpact(deleteId);
+  const br = (d: string | null) => (d ? d.split('-').reverse().join('/') : '—');
 
   const sorted = [...uploads].sort((a, b) => b.uploadedAt.localeCompare(a.uploadedAt));
 
@@ -76,8 +78,32 @@ export function UploadHistory({ schoolId, onDataChanged }: UploadHistoryProps) {
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Excluir upload</AlertDialogTitle>
-            <AlertDialogDescription>
-              Tem certeza? Todas as transações importadas neste upload serão removidas e os cálculos serão refeitos automaticamente.
+            <AlertDialogDescription asChild>
+              <div className="space-y-2 text-sm text-muted-foreground">
+                {impact.isLoading ? (
+                  <p>Conferindo o que será apagado...</p>
+                ) : impact.isError || !impact.data ? (
+                  <p className="text-destructive">Não foi possível conferir o que será apagado. Feche e tente de novo.</p>
+                ) : (
+                  <>
+                    <p>
+                      Serão apagados <strong className="text-foreground">{impact.data.total}</strong> lançamento(s)
+                      {impact.data.total > 0 && <> de <strong className="text-foreground">{br(impact.data.from)}</strong> a <strong className="text-foreground">{br(impact.data.to)}</strong></>}.
+                    </p>
+                    {impact.data.past > 0 && (
+                      <p className="rounded-md border border-destructive/40 bg-destructive/10 p-2 text-destructive">
+                        <strong>{impact.data.past}</strong> são de dias já passados. Um arquivo novo só com contas em aberto
+                        não traz esses dias de volta — eles ficarão sem previsão.
+                      </p>
+                    )}
+                    <p>
+                      Para atualizar a previsão, não é preciso excluir: envie o arquivo novo e escolha
+                      <strong className="text-foreground"> Substituir a partir da data</strong>.
+                    </p>
+                    <p>A exclusão fica registrada com seu usuário.</p>
+                  </>
+                )}
+              </div>
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -85,7 +111,7 @@ export function UploadHistory({ schoolId, onDataChanged }: UploadHistoryProps) {
             <AlertDialogAction
               onClick={confirmDelete}
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-              disabled={deleteUpload.isPending}
+              disabled={deleteUpload.isPending || impact.isLoading || !impact.data}
             >
               {deleteUpload.isPending ? 'Excluindo...' : 'Excluir Upload'}
             </AlertDialogAction>

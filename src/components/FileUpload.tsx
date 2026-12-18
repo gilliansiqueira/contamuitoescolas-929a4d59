@@ -1,6 +1,6 @@
 import { useDataSource } from '@/hooks/useBankPilot';
 import { ManualEntriesPanel } from '@/components/ManualEntriesPanel';
-import { effectiveReplaceCutoff } from '@/lib/projectionReplace';
+import { effectiveReplaceCutoff, todayInSaoPaulo, replaceChoiceNote } from '@/lib/projectionReplace';
 import { useState, useCallback, useMemo } from 'react';
 import * as XLSX from 'xlsx';
 import { FinancialEntry, ValidationError, UPLOAD_TYPES, UploadType, ExclusionRule, determineTipoRegistro, TypeClassification } from '@/types/financial';
@@ -729,6 +729,7 @@ export function FileUpload({ schoolId, onImported }: FileUploadProps) {
     cutoff: string;
     existingCount: number;
     minNewDate: string;
+    maxNewDate: string;
   } | null>(null);
 
   const performImport = async (cutoffDate: string | null) => {
@@ -744,11 +745,14 @@ export function FileUpload({ schoolId, onImported }: FileUploadProps) {
       // cutoffDate = '0000-01-01' → remove todas as projeções desta origem.
       // Preserva lançamentos manuais e qualquer entrada marcada como 'realizado'.
       let removedCount = 0;
-      if (PROJECTION_REPLACE_TYPES.has(selectedType.key) && cutoffDate) {
+      let usedCutoff: string | undefined;
+      const isProjectionType = PROJECTION_REPLACE_TYPES.has(selectedType.key);
+      if (isProjectionType && cutoffDate) {
         // Floor de segurança: nunca apaga projeções anteriores a hoje (a menos que o usuário tenha
         // pedido explicitamente "Substituir tudo" com o sentinel 0000-01-01).
-        const today = new Date().toISOString().slice(0, 10);
+        const today = todayInSaoPaulo();
         const effectiveCutoff = effectiveReplaceCutoff(cutoffDate, today, preview.map((e: any) => e.data));
+        usedCutoff = effectiveCutoff;
         const { data: deleted, error: delErr } = await supabase
           .from('financial_entries')
           .delete()
@@ -811,9 +815,9 @@ export function FileUpload({ schoolId, onImported }: FileUploadProps) {
         }
       }
 
-      const replaceNote = removedCount > 0
-        ? ` — substituiu ${removedCount} projeção(ões) a partir de ${cutoffDate}`
-        : '';
+      // Sempre registra a opção escolhida (inclusive "somar" e substituição que não removeu nada),
+      // para o histórico explicar depois por que uma previsão ficou duplicada ou vazia.
+      const replaceNote = isProjectionType ? replaceChoiceNote(cutoffDate, removedCount, usedCutoff) : '';
       const consNote = consolidatedMonths > 0
         ? ` — consolidou ${consolidatedMonths} mês(es) no Histórico Financeiro`
         : '';
@@ -867,19 +871,25 @@ export function FileUpload({ schoolId, onImported }: FileUploadProps) {
         ? projetadas.reduce((min, e) => (e.data < min ? e.data : min), projetadas[0].data)
         : preview.reduce((min, e) => (e.data < min ? e.data : min), preview[0].data);
       // Cutoff seguro: nunca anterior a hoje — protege qualquer projeção que já tenha virado realizado.
-      const today = new Date().toISOString().slice(0, 10);
+      const today = todayInSaoPaulo();
       const safeCutoff = minNewDate < today ? today : minNewDate;
-      const { count } = await supabase
+      const maxNewDate = preview.reduce((max, e) => (e.data > max ? e.data : max), preview[0].data);
+      const { count, error: countErr } = await supabase
         .from('financial_entries')
         .select('id', { count: 'exact', head: true })
         .eq('school_id', schoolId)
         .eq('origem', selectedType.key)
         .eq('tipo_registro', 'projetado')
         .eq('editado_manualmente', false);
-      if ((count ?? 0) > 0) {
-        setReplaceDialog({ open: true, cutoff: safeCutoff, existingCount: count ?? 0, minNewDate });
+      // Sem conseguir conferir a previsão anterior, não importa: subir direto pode duplicar ou
+      // deixar dias sem previsão sem ninguém ser perguntado.
+      if (countErr || count == null) {
+        toast.error('Não foi possível conferir a previsão já existente. Nada foi importado — tente de novo em instantes.');
         return;
       }
+      // A confirmação aparece SEMPRE para projeções, mesmo sem previsão anterior.
+      setReplaceDialog({ open: true, cutoff: safeCutoff, existingCount: count, minNewDate, maxNewDate });
+      return;
     }
 
     await performImport(null);
@@ -1201,42 +1211,78 @@ export function FileUpload({ schoolId, onImported }: FileUploadProps) {
       {replaceDialog?.open && (
         <div className="fixed inset-0 z-50 bg-background/80 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="glass-card rounded-xl p-6 max-w-md w-full space-y-4 border border-border">
-            <div>
-              <h3 className="font-display font-semibold text-foreground">Já existe projeção para esta origem</h3>
-              <p className="text-xs text-muted-foreground mt-1">
-                Encontramos <strong>{replaceDialog.existingCount}</strong> projeção(ões) anterior(es) desta origem.
-                Escolha como tratar o novo arquivo. Lançamentos manuais e tudo que já virou
-                <strong> realizado</strong> serão sempre preservados.
-              </p>
-            </div>
-            <div className="space-y-2">
-              <label className="text-xs font-medium text-muted-foreground">Substituir a partir de (somente futuro):</label>
-              <Input
-                type="date"
-                value={replaceDialog.cutoff}
-                min={new Date().toISOString().slice(0, 10)}
-                onChange={e => setReplaceDialog(d => d ? { ...d, cutoff: e.target.value } : d)}
-                className="h-9"
-              />
-              <p className="text-[10px] text-muted-foreground">
-                Sugerido: <strong>{replaceDialog.minNewDate}</strong> (menor data do novo arquivo).
-                Datas anteriores a hoje são bloqueadas para não afetar o realizado.
-              </p>
-            </div>
-            <div className="flex gap-2 flex-wrap justify-end">
-              <Button variant="ghost" size="sm" onClick={() => setReplaceDialog(null)} disabled={isUploading}>
-                Cancelar
-              </Button>
-              <Button variant="outline" size="sm" onClick={() => performImport(null)} disabled={isUploading}>
-                Somar ao existente
-              </Button>
-              <Button variant="outline" size="sm" onClick={() => performImport('0000-01-01')} disabled={isUploading}>
-                Substituir projeção inteira
-              </Button>
-              <Button size="sm" onClick={() => performImport(replaceDialog.cutoff)} disabled={isUploading || !replaceDialog.cutoff}>
-                {isUploading ? 'Salvando...' : 'Substituir a partir da data'}
-              </Button>
-            </div>
+            {(() => {
+              const br = (d: string) => d.split('-').reverse().join('/');
+              const hasOld = replaceDialog.existingCount > 0;
+              const today = todayInSaoPaulo();
+              return (
+                <>
+                  <div>
+                    <h3 className="font-display font-semibold text-foreground">
+                      {hasOld ? 'Já existe projeção para esta origem' : 'Não há projeção anterior desta origem'}
+                    </h3>
+                    <p className="text-xs text-muted-foreground mt-1">
+                      O arquivo novo tem <strong>{preview.length}</strong> registro(s), de{' '}
+                      <strong>{br(replaceDialog.minNewDate)}</strong> a <strong>{br(replaceDialog.maxNewDate)}</strong>.
+                    </p>
+                    {hasOld ? (
+                      <p className="text-xs text-muted-foreground mt-1">
+                        Encontramos <strong>{replaceDialog.existingCount}</strong> projeção(ões) anterior(es) desta origem.
+                        Escolha como tratar o novo arquivo. Lançamentos manuais e tudo que já virou
+                        <strong> realizado</strong> serão sempre preservados.
+                      </p>
+                    ) : (
+                      <p className="text-xs text-muted-foreground mt-1">
+                        Nada será substituído: o arquivo entra como está.
+                        {replaceDialog.minNewDate > today && (
+                          <> Atenção: ele só começa em <strong>{br(replaceDialog.minNewDate)}</strong>, então os dias
+                          anteriores ficam <strong>sem previsão</strong>. Se um envio antigo foi excluído, os dias já
+                          passados dele não voltam com este arquivo.</>
+                        )}
+                      </p>
+                    )}
+                  </div>
+                  {hasOld && (
+                    <div className="space-y-2">
+                      <label className="text-xs font-medium text-muted-foreground">Substituir a partir de (somente futuro):</label>
+                      <Input
+                        type="date"
+                        value={replaceDialog.cutoff}
+                        min={today}
+                        onChange={e => setReplaceDialog(d => d ? { ...d, cutoff: e.target.value } : d)}
+                        className="h-9"
+                      />
+                      <p className="text-[10px] text-muted-foreground">
+                        Sugerido: <strong>{br(replaceDialog.minNewDate)}</strong> (menor data do novo arquivo).
+                        Datas anteriores a hoje são bloqueadas para não afetar o realizado.
+                      </p>
+                    </div>
+                  )}
+                  <div className="flex gap-2 flex-wrap justify-end">
+                    <Button variant="ghost" size="sm" onClick={() => setReplaceDialog(null)} disabled={isUploading}>
+                      Cancelar
+                    </Button>
+                    {hasOld ? (
+                      <>
+                        <Button variant="outline" size="sm" onClick={() => performImport(null)} disabled={isUploading}>
+                          Somar ao existente
+                        </Button>
+                        <Button variant="outline" size="sm" onClick={() => performImport('0000-01-01')} disabled={isUploading}>
+                          Substituir projeção inteira
+                        </Button>
+                        <Button size="sm" onClick={() => performImport(replaceDialog.cutoff)} disabled={isUploading || !replaceDialog.cutoff}>
+                          {isUploading ? 'Salvando...' : 'Substituir a partir da data'}
+                        </Button>
+                      </>
+                    ) : (
+                      <Button size="sm" onClick={() => performImport(null)} disabled={isUploading}>
+                        {isUploading ? 'Salvando...' : `Importar ${preview.length} registros`}
+                      </Button>
+                    )}
+                  </div>
+                </>
+              );
+            })()}
           </div>
         </div>
       )}
