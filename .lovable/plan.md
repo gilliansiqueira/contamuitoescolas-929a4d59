@@ -1,4 +1,4 @@
-# São Carlos: saídas previstas de 02 a 17/12 sumiram
+# São Carlos: saídas previstas de 26/11 a 17/12 sumiram
 
 ## O que aconteceu (conferido nos dados)
 
