@@ -40,3 +40,10 @@
 - [x] Testar recarga única e mensagem de erro na prévia (aviso e import real ausente; tentativa manual recupera a tela).
 
 - [x] São Carlos: saídas previstas de 01/12 a 17/12 repostas (Contas pagas.xlsx) e previsão a partir de 18/12 atualizada; 26–30/11 sem dados no arquivo.
+
+## Contas antecipadas no Fluxo Diário
+- [x] Marcação “Já foi paga” reversível, em lote, com auditoria e sem efeito retroativo nas marcações antigas
+- [x] Sugestões de saídas do extrato sem baixa automática e sem reutilizar a mesma saída
+- [x] Janela de contas do dia no computador e celular, com desfazer e observação quando não houver vínculo
+- [x] Fonte oficial de projeções, Meu Dia e consultas atualizados sem recálculo fora da SSOT
+- [x] 36 testes aprovados; baixa/desfazer conferidos na prévia, cliente somente leitura e Dourados com sugestão real, sem baixas automáticas

@@ -12,6 +12,8 @@ import { useSchoolModel } from '@/hooks/useSchoolModel';
 import { usePeriodMovementCtx } from '@/hooks/usePeriodMovementCtx';
 import { useSetDataSourceStatus, useSetRetido, type CashflowEntry, type DataSourceConfig } from '@/hooks/useBankPilot';
 import { projectEntries } from '@/lib/projectionEngine';
+import { separatePaidPayableProjections } from '@/lib/payablePayments';
+import { usePayableProjectionMarks } from '@/hooks/usePayablePayments';
 import { applyCashflowOverlay } from '@/lib/bankCashflowOverlay';
 import { buildMonthMovement, computeSaldoInicial, computeSaldoInicialRealizado } from '@/lib/periodMovement';
 import { fmtBRL, fmtDate } from './shared';
@@ -44,6 +46,7 @@ export function ActivationPreview({ schoolId, cfg, gen, bankIni, bankFim, bankTo
   const { data: raw = [], isLoading } = useRawEntriesFromBaseDate(schoolId, school?.saldoInicialData, !!school);
   const { data: rules = [] } = usePaymentDelayRules(schoolId);
   const { data: classifications = [] } = useTypeClassifications(schoolId);
+  const { data: payableMarks = [] } = usePayableProjectionMarks(schoolId);
   const model = useSchoolModel(schoolId);
   const { ctx, isInModel } = usePeriodMovementCtx(schoolId);
   const setStatus = useSetDataSourceStatus(schoolId);
@@ -52,7 +55,10 @@ export function ActivationPreview({ schoolId, cfg, gen, bankIni, bankFim, bankTo
     const opts = { isInModel };
     // Mesma data de corte nas duas colunas: só o realizado até bankTo entra na comparação.
     const genCut = gen.filter(e => e.data <= bankTo);
-    const entries = projectEntries(applyCashflowOverlay(raw, genCut, start, schoolId), rules, classifications, model);
+    const entries = separatePaidPayableProjections(
+      projectEntries(applyCashflowOverlay(raw, genCut, start, schoolId), rules, classifications, model),
+      payableMarks,
+    ).entries;
     // Histórico antigo (sem âncora): só informativo.
     const oldCtx = { ...ctx, entries, cashflowAnchor: undefined };
     const planIni = computeSaldoInicial(month, oldCtx, opts);
@@ -87,7 +93,7 @@ export function ActivationPreview({ schoolId, cfg, gen, bankIni, bankFim, bankTo
     const bankDesp = -inMonth.filter(e => e.tipo_nome === 'Despesa').reduce((s, e) => s + sgn(e), 0);
     return { opSemSub, next: mk(newCtx), planIni, planIniReal, adjust, bankMov: genIn - genOut, genIn, genOut, ign, aClass,
       monthEnd, cut, after, afterNet, afterForecast, afterForecastNet, bankFimMonth, bankRec, bankDesp };
-  }, [ctx, raw, rules, classifications, model, gen, start, month, schoolId, isInModel, bankTo, bankIni, bankFim, bankFimMonthProp, forecastTxIds]);
+  }, [ctx, raw, rules, classifications, payableMarks, model, gen, start, month, schoolId, isInModel, bankTo, bankIni, bankFim, bankFimMonthProp, forecastTxIds]);
   const aClassTxIds = useMemo(() => [...new Set(p.aClass.map(e => e.bank_transaction_id))].sort(), [p.aClass]);
   const { data: unpairedIds = new Set<string>() } = useQuery({
     queryKey: ['activation-unpaired', schoolId, aClassTxIds],

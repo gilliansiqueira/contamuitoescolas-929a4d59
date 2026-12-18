@@ -6349,6 +6349,7 @@ export type Database = {
           bank_transaction_id: string | null
           due_date: string
           entry_id: string
+          excluir_previsao: boolean
           id: string
           kind: string
           note: string | null
@@ -6361,6 +6362,7 @@ export type Database = {
           bank_transaction_id?: string | null
           due_date: string
           entry_id: string
+          excluir_previsao?: boolean
           id?: string
           kind?: string
           note?: string | null
@@ -6372,6 +6374,7 @@ export type Database = {
           bank_transaction_id?: string | null
           due_date?: string
           entry_id?: string
+          excluir_previsao?: boolean
           id?: string
           kind?: string
           note?: string | null
@@ -9640,6 +9643,10 @@ export type Database = {
       }
       is_platform_member: { Args: Record<PropertyKey, never>; Returns: boolean }
       is_super_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
+      mark_payables_paid: {
+        Args: { _items: Json; _school: string }
+        Returns: number
+      }
       mgmt_task_members: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -9757,6 +9764,10 @@ export type Database = {
       transfer_portfolio: {
         Args: { _from: string; _school_ids: string[]; _to: string }
         Returns: number
+      }
+      unmark_payable_paid: {
+        Args: { _due: string; _entry: string; _school: string }
+        Returns: undefined
       }
       user_has_school_access: {
         Args: { _school_id: string; _user_id: string }

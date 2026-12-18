@@ -13,9 +13,14 @@ import {
 } from '@/hooks/useFinancialData';
 import { useSchoolModel } from '@/hooks/useSchoolModel';
 import { projectEntries, type ProjectedEntry } from '@/lib/projectionEngine';
+import { separatePaidPayableProjections, type PayableProjectionMark } from '@/lib/payablePayments';
+import { usePayableProjectionMarks } from '@/hooks/usePayablePayments';
 
 export interface UseProjectedEntriesResult {
   entries: ProjectedEntry[];
+  /** Previsões pagas ficam fora dos cálculos e são expostas só para conferência/desfazer. */
+  paidPayableEntries: ProjectedEntry[];
+  payableMarksByKey: Map<string, PayableProjectionMark>;
   isLoading: boolean;
   saldoInicial: number;
   baseDate: string | undefined;
@@ -27,16 +32,23 @@ export function useProjectedEntries(schoolId: string): UseProjectedEntriesResult
   const { data: rawEntries = [], isLoading: l1 } = useEntriesFromBaseDate(schoolId, baseDate);
   const { data: rules = [], isLoading: l2 } = usePaymentDelayRules(schoolId);
   const { data: classifications = [], isLoading: l3 } = useTypeClassifications(schoolId);
+  const { data: payableMarks = [], isLoading: l4 } = usePayableProjectionMarks(schoolId);
   const model = useSchoolModel(schoolId);
 
-  const entries = useMemo(
+  const projected = useMemo(
     () => projectEntries(rawEntries, rules, classifications, model),
     [rawEntries, rules, classifications, model]
   );
+  const separated = useMemo(
+    () => separatePaidPayableProjections(projected, payableMarks),
+    [projected, payableMarks],
+  );
 
   return {
-    entries,
-    isLoading: l1 || l2 || l3,
+    entries: separated.entries,
+    paidPayableEntries: separated.paidEntries,
+    payableMarksByKey: separated.marksByKey,
+    isLoading: l1 || l2 || l3 || l4,
     saldoInicial: school?.saldoInicial ?? 0,
     baseDate,
   };

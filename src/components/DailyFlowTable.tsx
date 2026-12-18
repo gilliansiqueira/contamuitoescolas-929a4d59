@@ -1,5 +1,5 @@
 import { BANK_SMALL_DIFF_TOLERANCE } from '@/lib/bankStatements/confirmedBalance';
-import { Fragment, useCallback, useMemo } from 'react';
+import { Fragment, useCallback, useMemo, useState } from 'react';
 import { useProjectedEntries } from '@/hooks/useProjectedEntries';
 import { usePeriodMovementCtx } from '@/hooks/usePeriodMovementCtx';
 import { useConfirmedBankBalance } from '@/hooks/useConfirmedBankBalance';
@@ -24,6 +24,8 @@ import { buildDailyRows, closingEstimate as estimateClosing } from '@/lib/dailyF
 import type { FinancialEntry } from '@/types/financial';
 import type { ProjectedEntry } from '@/lib/projectionEngine';
 import { IGNORADO_ENTRADA, IGNORADO_SAIDA } from '@/lib/bankCashflowOverlay';
+import { PayableDayDialog } from '@/components/PayableDayDialog';
+import { useAuth } from '@/hooks/useAuth';
 const IGNORADOS_BANCO = new Set([IGNORADO_ENTRADA, IGNORADO_SAIDA]);
 
 interface DailyFlowTableProps {
@@ -37,7 +39,9 @@ function formatCurrency(v: number) {
 
 export function DailyFlowTable({ schoolId, selectedMonth }: DailyFlowTableProps) {
   const isMobile = useIsMobile();
-  const { entries: projectedEntries } = useProjectedEntries(schoolId);
+  const { isAdmin } = useAuth();
+  const [openDay, setOpenDay] = useState<string | null>(null);
+  const { entries: projectedEntries, paidPayableEntries, payableMarksByKey } = useProjectedEntries(schoolId);
   const { data: rawEntries = [] } = useEntries(schoolId);
   const { data: classifications = [] } = useTypeClassifications(schoolId);
   const { ctx: movementCtx, isInModel } = usePeriodMovementCtx(schoolId);
@@ -188,14 +192,14 @@ export function DailyFlowTable({ schoolId, selectedMonth }: DailyFlowTableProps)
             const showReal = !day.isAfterCutoff;
             return (
               <div key={day.data} className={`glass-card rounded-lg px-3 py-2 ${day.saldoFinalProjecao < 0 ? 'bg-destructive/5' : ''}`}>
-                <div className="flex items-center justify-between gap-2 mb-1.5">
+                <button type="button" onClick={() => setOpenDay(day.data)} className="mb-1.5 flex w-full items-center justify-between gap-2 rounded text-left focus:outline-none focus:ring-2 focus:ring-ring" aria-label={`Abrir contas previstas de ${formatDateBR(day.data)}`}>
                   <span className="text-xs font-semibold text-foreground">
                     {formatDateBR(day.data)} <span className="text-muted-foreground font-normal">· {day.dayOfWeek}</span>
                   </span>
                   <span className={`text-xs font-display font-bold ${day.saldoFinalProjecao >= 0 ? 'text-emerald-600' : 'text-destructive'}`}>
                     {formatCurrency(day.saldoFinalProjecao)}
                   </span>
-                </div>
+                </button>
                 <div className="grid grid-cols-2 gap-x-3 gap-y-0.5 text-[10px]">
                   {day.entradaPrevista > 0 && (
                     <div className="flex justify-between"><span className="text-muted-foreground">Ent. prev.</span><span className="text-blue-600 dark:text-blue-300 font-medium">{formatCurrency(day.entradaPrevista)}</span></div>
@@ -225,6 +229,7 @@ export function DailyFlowTable({ schoolId, selectedMonth }: DailyFlowTableProps)
             );
           })}
         </div>
+        {openDay && <PayableDayDialog open onOpenChange={open => { if (!open) setOpenDay(null); }} schoolId={schoolId} date={openDay} entries={adjustedProjectedEntries} paidEntries={paidPayableEntries} marksByKey={payableMarksByKey} classifications={classifications} canEdit={isAdmin} />}
       </motion.div>
     );
   }
@@ -305,7 +310,7 @@ export function DailyFlowTable({ schoolId, selectedMonth }: DailyFlowTableProps)
                         !hasMovement && !day.isWeekend ? 'opacity-60' : ''
                       } ${day.isAfterCutoff ? 'bg-blue-500/[0.03] dark:bg-blue-300/[0.06]' : ''}`}
                     >
-                      <td className="px-3 py-2 font-medium text-foreground">{formatDateBR(day.data)}</td>
+                      <td className="px-3 py-2 font-medium text-foreground"><button type="button" onClick={() => setOpenDay(day.data)} className="rounded hover:text-primary hover:underline focus:outline-none focus:ring-2 focus:ring-ring" aria-label={`Abrir contas previstas de ${formatDateBR(day.data)}`}>{formatDateBR(day.data)}</button></td>
                       <td className={`px-3 py-2 ${day.isWeekend ? 'text-muted-foreground font-semibold' : 'text-muted-foreground'}`}>
                         {day.dayOfWeek}
                       </td>
@@ -370,6 +375,7 @@ export function DailyFlowTable({ schoolId, selectedMonth }: DailyFlowTableProps)
           </table>
         </div>
       </div>
+      {openDay && <PayableDayDialog open onOpenChange={open => { if (!open) setOpenDay(null); }} schoolId={schoolId} date={openDay} entries={adjustedProjectedEntries} paidEntries={paidPayableEntries} marksByKey={payableMarksByKey} classifications={classifications} canEdit={isAdmin} />}
     </motion.div>
   );
 }

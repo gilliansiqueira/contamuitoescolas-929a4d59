@@ -16,6 +16,7 @@ import { syncWeekendAllowedSchools } from '@/lib/dateUtils';
 import { fetchBankAccounts } from '@/hooks/useBankPilot';
 import { confirmedBankBalance } from '@/lib/bankStatements/confirmedBalance';
 import { matchPayables, nearbyOuts, DEPOIS_DIAS, ANTES_DIAS, type MatchOut } from '@/lib/payableMatching';
+import { separatePaidPayableProjections, type PayableProjectionMark } from '@/lib/payablePayments';
 import type { FinancialEntry, PaymentDelayRule, TypeClassification } from '@/types/financial';
 
 /** Feriados nacionais (mesma referência do prazo do relatório). */
@@ -108,6 +109,7 @@ interface SchoolBundle {
   paidOuts: (MatchOut & { descricao: string })[];
   manualLinks: Map<string, string>;
   acks: Set<string>; // `${entry_id}|${due_date}`
+  paymentMarks: PayableProjectionMark[];
 }
 
 const ENTRY_COLS = 'id, data, descricao, valor, tipo, categoria, origem, school_id, origem_upload_id, tipo_original, tipo_registro, editado_manualmente, data_original, delay_rule_applied, afeta_saldo';
@@ -179,7 +181,7 @@ async function fetchBundle(schoolId: string, schoolName: string, today: string):
           .eq('school_id', schoolId).eq('tipo', 'saida').eq('is_forecast', false)
           .gte('data', addDays(today, -10 - ANTES_DIAS)).lte('data', today), 1000, 'id, data, valor, descricao, model_item_id')
       : Promise.resolve([]),
-    db.from('payable_acknowledgements').select('entry_id, due_date, bank_transaction_id').eq('school_id', schoolId).then((r: any) => {
+    db.from('payable_acknowledgements').select('entry_id, due_date, bank_transaction_id, note, acknowledged_by, acknowledged_at, excluir_previsao').eq('school_id', schoolId).then((r: any) => {
       if (r.error) throw r.error;
       return r.data ?? [];
     }),
@@ -228,15 +230,24 @@ async function fetchBundle(schoolId: string, schoolName: string, today: string):
     paidOuts: paidOuts.map((r: any) => ({ id: r.id, data: r.data, valor: Math.abs(Number(r.valor)), descricao: r.descricao ?? '', itemKey: r.model_item_id ? itemKeyById.get(r.model_item_id) ?? null : null })),
     acks: new Set((ackRows as any[]).filter(a => !a.bank_transaction_id).map(a => `${a.entry_id}|${a.due_date}`)),
     manualLinks: new Map((ackRows as any[]).filter(a => a.bank_transaction_id).map(a => [`${a.entry_id}|${a.due_date}`, a.bank_transaction_id] as [string, string])),
+    paymentMarks: (ackRows as any[]).filter(a => a.excluir_previsao).map(a => ({
+      entryId: a.entry_id,
+      dueDate: a.due_date,
+      bankTransactionId: a.bank_transaction_id ?? null,
+      note: a.note ?? null,
+      acknowledgedBy: a.acknowledged_by ?? null,
+      acknowledgedAt: a.acknowledged_at,
+      excluirPrevisao: true,
+    })),
   };
 }
 
 function computeSchool(bundle: SchoolBundle, today: string): MyDayData {
   const empty: MyDayData = { payToday: [], scheduleToday: [], notPaid: [], cashRisks: [], acknowledgedCount: 0 };
-  const projected = projectEntries(bundle.entries, bundle.rules, bundle.classifications, {
+  const projected = separatePaidPayableProjections(projectEntries(bundle.entries, bundle.rules, bundle.classifications, {
     hasModel: bundle.hasModel,
     isInModel: (label: string) => (bundle.hasModel ? bundle.validKeys.has(normalizeTipo(label)) : true),
-  });
+  }), bundle.paymentMarks).entries;
 
   const toPayable = (e: ProjectedEntry): MyDayPayable => ({
     entryId: e.id,
