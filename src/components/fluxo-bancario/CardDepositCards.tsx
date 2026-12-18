@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useGroupCards, useCardSettle, type GroupCard } from '@/hooks/useCardCoverage';
 import { useJustificationReasons } from '@/hooks/useReconJustification';
-import type { CardCoverage } from '@/lib/cardDeposit';
+import { sheetRowCounts, type CardCoverage } from '@/lib/cardDeposit';
 import { fmtBRL, fmtDate, fmtDateTime } from './shared';
 
 /** Cartões da planilha da maquininha dentro de um depósito do extrato: baixa cartão por cartão. Só conferência. */
@@ -35,15 +35,17 @@ export function CardDepositCards({ schoolId, coverage, day }: { schoolId: string
   if (isLoading) return <p className="p-3 text-xs text-muted-foreground">Carregando cartões…</p>;
 
   if (!groupId) {
-    const total = cards.reduce((s, c) => s + (c.liquido ?? 0), 0);
+    const paid = cards.filter(c => sheetRowCounts(c.situacao));
+    const waiting = cards.filter(c => !sheetRowCounts(c.situacao));
+    const total = paid.reduce((s, c) => s + (c.liquido ?? 0), 0);
     return (
       <div className="space-y-2 p-3 text-xs" data-testid="cartoes-nao-fecha">
-        {cards.length === 0
-          ? <p className="text-muted-foreground">Nenhuma linha paga na planilha de recebimentos para {fmtDate(day)}. Envie a planilha na aba Cartões para abrir este depósito em cartões.</p>
-          : <>
-            <p className="font-medium text-foreground">A planilha tem {cards.length} linha(s) pagas em {fmtDate(day)} sem depósito correspondente: {fmtBRL(total)} na planilha × {fmtBRL(coverage.sobra_banco ?? 0)} em depósitos de cartão ainda sem ligação — diferença {fmtBRL((coverage.sobra_banco ?? 0) - total)}.</p>
-            <CardsTable cards={cards} reasonName={reasonName} />
-          </>}
+        {cards.length === 0 && <p className="text-muted-foreground">A planilha de recebimentos não tem nenhuma linha com pagamento em {fmtDate(day)}. Baixe a planilha da Stone incluindo este dia e envie na aba Cartões para abrir este depósito em cartões.</p>}
+        {paid.length > 0 && <>
+          <p className="font-medium text-foreground">A planilha tem {paid.length} linha(s) pagas em {fmtDate(day)} sem depósito correspondente: {fmtBRL(total)} na planilha × {fmtBRL(coverage.sobra_banco ?? 0)} em depósitos de cartão ainda sem ligação — diferença {fmtBRL((coverage.sobra_banco ?? 0) - total)}.</p>
+          <CardsTable cards={paid} reasonName={reasonName} />
+        </>}
+        {waiting.length > 0 && <p className="text-muted-foreground" data-testid="cartoes-planilha-antiga">A planilha enviada tem {waiting.length} linha(s) para {fmtDate(day)} ainda como previsão ({[...new Set(waiting.map(c => c.situacao))].join(', ')}), porque foi baixada antes do pagamento. Baixe a planilha de recebimentos de novo na Stone e envie na aba Cartões.</p>}
       </div>
     );
   }

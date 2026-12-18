@@ -9403,6 +9403,10 @@ export type Database = {
       card_raw_get: { Args: { _key: string; _raw: Json }; Returns: Json }
       card_recon_start: { Args: Record<PropertyKey, never>; Returns: string }
       card_refresh_coverage: { Args: { _school: string }; Returns: number }
+      card_row_paid: {
+        Args: { _pagamento: string; _situacao: string }
+        Returns: boolean
+      }
       card_settle: {
         Args: {
           _action: string

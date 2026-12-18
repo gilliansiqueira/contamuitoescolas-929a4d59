@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest';
-import { cardState, cardBadge, pendingSummary, blocksWholeReconcile, type CardCoverage, type PendTx } from '@/lib/cardDeposit';
+import { cardState, cardBadge, pendingSummary, blocksWholeReconcile, sheetRowCounts, type CardCoverage, type PendTx } from '@/lib/cardDeposit';
 import { parseCardSheet, incoherentLines } from '@/lib/cardSheetParse';
 
 const cov = (p: Partial<CardCoverage> & { transaction_id: string }): CardCoverage => ({ group_id: null, nivel: null, cards_total: 0, cards_open: 0, cards_unjustified: 0, open_valor: 0, diferenca: null, sem_planilha: false, sobra_planilha: null, sobra_banco: null, ...p });
@@ -64,5 +64,14 @@ describe('planilha com colunas trocadas', () => {
     const rows = [['DATA DA VENDA', 'VALOR BRUTO', 'VALOR LÍQUIDO'], ['03/12/2026', '330,48', '335,00'], ['03/12/2026', '491,40', '484,57']];
     const res = parseCardSheet(rows, 0, { data_venda: 0, bruto: 1, liquido: 2 }, 'recebimento');
     expect(incoherentLines(res).map(r => r.line)).toEqual([2]);
+  });
+});
+
+describe('situação da linha na planilha da Stone', () => {
+  it('Agendado no dia do depósito vale como pago; Aberto é previsão e não vale', () => {
+    expect(sheetRowCounts('Pago')).toBe(true);
+    expect(sheetRowCounts('Agendado')).toBe(true);
+    expect(sheetRowCounts(null)).toBe(true);
+    expect(sheetRowCounts('Aberto')).toBe(false);
   });
 });

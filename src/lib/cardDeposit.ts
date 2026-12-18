@@ -39,7 +39,7 @@ const brl = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', curren
 export function cardBadge(c?: CardCoverage | null): string | null {
   const st = cardState(c);
   if (!st || !c) return null;
-  if (st === 'sem_planilha') return 'Falta a planilha de recebimentos';
+  if (st === 'sem_planilha') return 'Falta a planilha de recebimentos deste dia';
   if (st === 'nao_fecha') return `Não fecha com a planilha: ${brl((c.sobra_banco ?? 0) - (c.sobra_planilha ?? 0))}`;
   return `Cartões: ${c.cards_total - c.cards_open} de ${c.cards_total} baixados`;
 }
@@ -83,6 +83,13 @@ export function pendingSummary(txs: PendTx[], cov: Map<string, CardCoverage>, un
   }
   return out;
 }
+
+/**
+ * Espelho de card_row_paid() do servidor para o dia de um depósito já recebido: 'Pago' e
+ * 'Agendado' contam (a Stone só troca Agendado por Pago depois); 'Aberto' é previsão de
+ * planilha baixada antes do pagamento e não conta. Só para explicar na tela.
+ */
+export const sheetRowCounts = (situacao?: string | null) => !situacao || situacao === 'Pago' || situacao === 'Agendado';
 
 /** Depósito coberto com cartão em aberto não pode ser conciliado inteiro: a baixa é cartão por cartão. */
 export const blocksWholeReconcile = (c?: CardCoverage | null) => !!c?.group_id && c.cards_open > 0;
