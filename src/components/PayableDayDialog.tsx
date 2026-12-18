@@ -7,8 +7,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Badge } from '@/components/ui/badge';
 import { PayablePaymentDialog } from '@/components/PayablePaymentDialog';
 import { fmtBRL, fmtDate } from '@/components/fluxo-bancario/shared';
-import { getEffectiveClassification } from '@/lib/classificationUtils';
-import { payableFromProjection, payableProjectionKey, type PayableProjectionMark } from '@/lib/payablePayments';
+import { isPayableProjection, payableFromProjection, payableProjectionKey, type PayableProjectionMark } from '@/lib/payablePayments';
 import { useUnmarkPayablePaid } from '@/hooks/usePayablePayments';
 import type { ProjectedEntry } from '@/lib/projectionEngine';
 import type { TypeClassification } from '@/types/financial';
@@ -17,7 +16,10 @@ interface Props {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   schoolId: string;
+  /** Dia aberto ou primeiro dia do período. */
   date: string;
+  /** Último dia do período; sem ele a janela mostra só `date`. */
+  dateTo?: string;
   entries: ProjectedEntry[];
   paidEntries: ProjectedEntry[];
   marksByKey: Map<string, PayableProjectionMark>;
@@ -25,28 +27,33 @@ interface Props {
   canEdit: boolean;
 }
 
-const isPayable = (entry: ProjectedEntry, classifications: TypeClassification[]) =>
-  entry.origem === 'contas_pagar'
-  && entry.tipoRegistro === 'projetado'
-  && entry.impacto < 0
-  && getEffectiveClassification(entry, classifications) === 'despesa';
+const keyOf = (entry: ProjectedEntry) => payableProjectionKey(entry.id, entry.dataProjetada);
+const byDate = (a: ProjectedEntry, b: ProjectedEntry) => a.dataProjetada.localeCompare(b.dataProjetada) || Math.abs(b.valor) - Math.abs(a.valor);
 
-export function PayableDayDialog({ open, onOpenChange, schoolId, date, entries, paidEntries, marksByKey, classifications, canEdit }: Props) {
+export function PayableDayDialog({ open, onOpenChange, schoolId, date, dateTo, entries, paidEntries, marksByKey, classifications, canEdit }: Props) {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [confirmOpen, setConfirmOpen] = useState(false);
   const unmark = useUnmarkPayablePaid(schoolId);
-  useEffect(() => { setSelected(new Set()); setConfirmOpen(false); }, [date, open]);
+  useEffect(() => { setSelected(new Set()); setConfirmOpen(false); }, [date, dateTo, open]);
+  const lastDate = dateTo ?? date;
+  const isRange = lastDate !== date;
+  const inRange = (entry: ProjectedEntry) => entry.dataProjetada >= date && entry.dataProjetada <= lastDate;
 
-  const payables = useMemo(() => entries.filter(entry => entry.dataProjetada === date && isPayable(entry, classifications)), [entries, date, classifications]);
-  const paid = useMemo(() => paidEntries.filter(entry => entry.dataProjetada === date && isPayable(entry, classifications)), [paidEntries, date, classifications]);
-  const selectedPayables = useMemo(() => payables.filter(entry => selected.has(entry.id)).map(payableFromProjection), [payables, selected]);
+  const payables = useMemo(() => entries.filter(entry => inRange(entry) && isPayableProjection(entry, classifications)).sort(byDate), [entries, date, lastDate, classifications]);
+  const paid = useMemo(() => paidEntries.filter(entry => inRange(entry) && isPayableProjection(entry, classifications)).sort(byDate), [paidEntries, date, lastDate, classifications]);
+  const selectedPayables = useMemo(() => payables.filter(entry => selected.has(keyOf(entry))).map(payableFromProjection), [payables, selected]);
   const total = payables.reduce((sum, entry) => sum + Math.abs(entry.valor), 0);
 
-  const toggle = (entryId: string, checked: boolean) => setSelected(current => {
+  const toggle = (keys: string[], checked: boolean) => setSelected(current => {
     const next = new Set(current);
-    if (checked) next.add(entryId); else next.delete(entryId);
+    for (const key of keys) { if (checked) next.add(key); else next.delete(key); }
     return next;
   });
+  const days = useMemo(() => {
+    const groups = new Map<string, ProjectedEntry[]>();
+    for (const entry of payables) groups.set(entry.dataProjetada, [...(groups.get(entry.dataProjetada) ?? []), entry]);
+    return [...groups.entries()];
+  }, [payables]);
   const allSelected = payables.length > 0 && selected.size === payables.length;
 
   const undo = (entry: ProjectedEntry) => unmark.mutate({ entryId: entry.id, dueDate: entry.dataProjetada }, {
@@ -59,7 +66,7 @@ export function PayableDayDialog({ open, onOpenChange, schoolId, date, entries, 
       <Dialog open={open && !confirmOpen} onOpenChange={onOpenChange}>
         <DialogContent className="flex max-h-[92vh] max-w-3xl flex-col overflow-hidden">
           <DialogHeader>
-            <DialogTitle>Contas previstas em {fmtDate(date)}</DialogTitle>
+            <DialogTitle>{isRange ? `Contas previstas de ${fmtDate(date)} a ${fmtDate(lastDate)}` : `Contas previstas em ${fmtDate(date)}`}</DialogTitle>
             <DialogDescription>
               Marque somente as contas que já foram pagas. A previsão sai do saldo futuro e o pagamento do extrato permanece como realizado.
             </DialogDescription>
@@ -71,41 +78,54 @@ export function PayableDayDialog({ open, onOpenChange, schoolId, date, entries, 
               <strong>{fmtBRL(total)}</strong>
             </div>
 
-            {!payables.length && <p className="rounded-lg border border-dashed border-border p-5 text-center text-sm text-muted-foreground">Nenhuma conta a pagar prevista em aberto neste dia.</p>}
+            {!payables.length && <p className="rounded-lg border border-dashed border-border p-5 text-center text-sm text-muted-foreground">{isRange ? 'Nenhuma conta a pagar prevista em aberto neste período.' : 'Nenhuma conta a pagar prevista em aberto neste dia.'}</p>}
             {canEdit && payables.length > 0 && (
               <label className="flex cursor-pointer items-center gap-2 px-1 text-xs font-medium">
                 <Checkbox
                   checked={allSelected}
-                  onCheckedChange={checked => setSelected(checked ? new Set(payables.map(entry => entry.id)) : new Set())}
-                  aria-label="Selecionar todas as contas do dia"
+                  onCheckedChange={checked => setSelected(checked ? new Set(payables.map(keyOf)) : new Set())}
+                  aria-label={isRange ? 'Selecionar todas as contas do período' : 'Selecionar todas as contas do dia'}
                 />
                 Selecionar todas
               </label>
             )}
-            <div className="space-y-2">
-              {payables.map(entry => (
-                <div key={entry.id} className="flex items-start gap-3 rounded-lg border border-border p-3">
-                  {canEdit && <Checkbox checked={selected.has(entry.id)} onCheckedChange={checked => toggle(entry.id, !!checked)} aria-label={`Selecionar ${entry.descricao || entry.categoria}`} className="mt-1" />}
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium" title={entry.descricao}>{entry.descricao || entry.categoria}</p>
-                    <p className="mt-1 text-xs text-muted-foreground">{entry.categoria}</p>
-                  </div>
-                  <strong className="text-sm">{fmtBRL(Math.abs(entry.valor))}</strong>
-                </div>
-              ))}
-            </div>
+            {days.map(([day, dayEntries]) => {
+              const dayKeys = dayEntries.map(keyOf);
+              const dayChecked = dayKeys.every(key => selected.has(key));
+              return (
+                <section key={day} className="space-y-2">
+                  {isRange && (
+                    <label className="flex cursor-pointer items-center gap-2 border-b border-border px-1 pb-1 text-xs font-semibold">
+                      {canEdit && <Checkbox checked={dayChecked} onCheckedChange={checked => toggle(dayKeys, !!checked)} aria-label={`Selecionar contas de ${fmtDate(day)}`} />}
+                      <span className="flex-1">{fmtDate(day)} · {dayEntries.length === 1 ? '1 conta' : `${dayEntries.length} contas`}</span>
+                      <span>{fmtBRL(dayEntries.reduce((sum, entry) => sum + Math.abs(entry.valor), 0))}</span>
+                    </label>
+                  )}
+                  {dayEntries.map(entry => (
+                    <div key={keyOf(entry)} className="flex items-start gap-3 rounded-lg border border-border p-3">
+                      {canEdit && <Checkbox checked={selected.has(keyOf(entry))} onCheckedChange={checked => toggle([keyOf(entry)], !!checked)} aria-label={`Selecionar ${entry.descricao || entry.categoria}`} className="mt-1" />}
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-medium" title={entry.descricao}>{entry.descricao || entry.categoria}</p>
+                        <p className="mt-1 text-xs text-muted-foreground">{entry.categoria}</p>
+                      </div>
+                      <strong className="text-sm">{fmtBRL(Math.abs(entry.valor))}</strong>
+                    </div>
+                  ))}
+                </section>
+              );
+            })}
 
             {paid.length > 0 && (
               <section className="space-y-2 border-t border-border pt-4">
                 <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Marcadas como pagas</h3>
                 {paid.map(entry => {
-                  const mark = marksByKey.get(payableProjectionKey(entry.id, entry.dataProjetada));
+                  const mark = marksByKey.get(keyOf(entry));
                   return (
-                    <div key={entry.id} className="flex flex-wrap items-start gap-3 rounded-lg border border-success/30 bg-success/5 p-3">
+                    <div key={keyOf(entry)} className="flex flex-wrap items-start gap-3 rounded-lg border border-success/30 bg-success/5 p-3">
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-2"><p className="truncate text-sm font-medium">{entry.descricao || entry.categoria}</p><Badge variant="outline" className="border-success/40 text-success">Paga</Badge></div>
                         <p className="mt-1 text-xs text-muted-foreground">
-                          {mark?.bankTransactionId ? 'Pagamento vinculado ao extrato' : 'Sem vínculo atual com o extrato'}
+                          {isRange ? `Previsto em ${fmtDate(entry.dataProjetada)} · ` : ''}{mark?.bankTransactionId ? 'Pagamento vinculado ao extrato' : 'Sem vínculo atual com o extrato'}
                           {mark?.acknowledgedAt ? ` · confirmado em ${fmtDate(mark.acknowledgedAt.slice(0, 10))}` : ''}
                         </p>
                         {mark?.note && <p className="mt-1 text-xs text-muted-foreground">Motivo: {mark.note}</p>}

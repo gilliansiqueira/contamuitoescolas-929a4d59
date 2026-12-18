@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { CheckCircle2, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -6,10 +6,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
 import { fmtBRL, fmtDate } from '@/components/fluxo-bancario/shared';
-import { normalizeTipo } from '@/lib/classificationUtils';
-import { payableProjectionKey, suggestPayablePayment, type PayablePaymentItem } from '@/lib/payablePayments';
-import { useMarkPayablesPaid, usePayablePaymentOuts, usePayableProjectionMarks } from '@/hooks/usePayablePayments';
-import { useSchoolModel } from '@/hooks/useSchoolModel';
+import { payableProjectionKey, type PayablePaymentItem } from '@/lib/payablePayments';
+import { useMarkPayablesPaid, usePayablePaymentSuggestions } from '@/hooks/usePayablePayments';
 
 const UNLINKED = '__sem_vinculo__';
 
@@ -32,18 +30,8 @@ export function PayablePaymentDialog({ open, onOpenChange, schoolId, payables, o
   const signature = payables.map(p => payableProjectionKey(p.entryId, p.dueDate)).sort().join(',');
   useEffect(() => { if (open) setChoices({}); }, [open, signature]);
 
-  const { data: outs = [], isLoading, error } = usePayablePaymentOuts(schoolId, payables, open);
-  const { data: marks = [] } = usePayableProjectionMarks(schoolId);
-  const model = useSchoolModel(schoolId);
+  const { suggestions, isLoading, error } = usePayablePaymentSuggestions(schoolId, payables, open);
   const markPaid = useMarkPayablesPaid(schoolId);
-
-  const itemNames = useMemo(() => new Map(model.items.map(item => [item.id, normalizeTipo(item.name)])), [model.items]);
-  const normalizedOuts = useMemo(() => outs.map(tx => ({ ...tx, itemKey: tx.itemKey ? itemNames.get(tx.itemKey) ?? null : null })), [outs, itemNames]);
-  const usedTxIds = useMemo(() => new Set(marks.map(mark => mark.bankTransactionId).filter((id): id is string => !!id)), [marks]);
-  const suggestions = useMemo(() => new Map(payables.map(payable => [
-    payableProjectionKey(payable.entryId, payable.dueDate),
-    suggestPayablePayment(payable, normalizedOuts, usedTxIds),
-  ])), [payables, normalizedOuts, usedTxIds]);
 
   const bankIdFor = (payable: PayablePaymentItem): string | null => {
     const key = payableProjectionKey(payable.entryId, payable.dueDate);

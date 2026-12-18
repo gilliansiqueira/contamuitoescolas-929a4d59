@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { separatePaidPayableProjections, suggestPayablePayment, type PayablePaymentItem, type PayablePaymentOut, type PayableProjectionMark } from '@/lib/payablePayments';
+import { countPayablesByDay, countSuggestedPayments, separatePaidPayableProjections, suggestPayablePayment, type PayablePaymentItem, type PayablePaymentOut, type PayableProjectionMark } from '@/lib/payablePayments';
 import type { ProjectedEntry } from '@/lib/projectionEngine';
 
 const payable: PayablePaymentItem = {
@@ -73,5 +73,27 @@ describe('suggestPayablePayment', () => {
       out('enersul', 9000, '2026-12-15', 'Enersul energia', 'luz'),
     ]);
     expect(result.suggestedTxId).toBe('enersul');
+  });
+});
+
+describe('contagem de contas por dia no Fluxo Diário', () => {
+  it('separa em aberto e pagas por dia e ignora o que não é conta a pagar prevista', () => {
+    const entrada = { ...projected('receita-1'), tipo: 'entrada' as const, origem: 'sponte' as const, impacto: 9000 };
+    const realizado = { ...projected('real-1'), origem: 'fluxo' as const, tipoRegistro: 'realizado' as const };
+    const counts = countPayablesByDay(
+      [projected('conta-1'), projected('conta-2'), projected('conta-3', '2026-12-25'), entrada, realizado],
+      [projected('conta-4')],
+      [],
+    );
+    expect(counts.get('2026-12-20')).toEqual({ open: 2, openValue: 18000, paid: 1 });
+    expect(counts.get('2026-12-25')).toEqual({ open: 1, openValue: 9000, paid: 0 });
+    expect(counts.size).toBe(2);
+  });
+
+  it('a mesma saída sugerida para duas contas conta uma vez só', () => {
+    const one = suggestPayablePayment(payable, [out('saida-1')]);
+    const other = suggestPayablePayment({ ...payable, entryId: 'conta-2' }, [out('saida-1')]);
+    const none = suggestPayablePayment(payable, []);
+    expect(countSuggestedPayments([one, other, none])).toBe(1);
   });
 });

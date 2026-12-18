@@ -3,7 +3,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { fetchAllRows } from '@/lib/fetchAll';
 import { addDaysIso, ANTES_DIAS, DEPOIS_DIAS } from '@/lib/payableMatching';
-import type { PayablePaymentItem, PayablePaymentOut, PayableProjectionMark } from '@/lib/payablePayments';
+import { payableProjectionKey, suggestPayablePayment, type PayablePaymentItem, type PayablePaymentOut, type PayableProjectionMark } from '@/lib/payablePayments';
+import { normalizeTipo } from '@/lib/classificationUtils';
+import { useSchoolModel } from '@/hooks/useSchoolModel';
 
 export function usePayableProjectionMarks(schoolId: string) {
   return useQuery({
@@ -59,6 +61,21 @@ export function usePayablePaymentOuts(schoolId: string, payables: PayablePayment
       }));
     },
   });
+}
+
+/** Sugestões de pagamento por conta (somente leitura): mesma regra na confirmação e no aviso do Fluxo Diário. */
+export function usePayablePaymentSuggestions(schoolId: string, payables: PayablePaymentItem[], enabled: boolean) {
+  const { data: outs = [], isLoading, error } = usePayablePaymentOuts(schoolId, payables, enabled);
+  const { data: marks = [] } = usePayableProjectionMarks(schoolId);
+  const model = useSchoolModel(schoolId);
+  const itemNames = useMemo(() => new Map(model.items.map(item => [item.id, normalizeTipo(item.name)])), [model.items]);
+  const normalizedOuts = useMemo(() => outs.map(tx => ({ ...tx, itemKey: tx.itemKey ? itemNames.get(tx.itemKey) ?? null : null })), [outs, itemNames]);
+  const usedTxIds = useMemo(() => new Set(marks.map(mark => mark.bankTransactionId).filter((id): id is string => !!id)), [marks]);
+  const suggestions = useMemo(() => new Map(payables.map(payable => [
+    payableProjectionKey(payable.entryId, payable.dueDate),
+    suggestPayablePayment(payable, normalizedOuts, usedTxIds),
+  ])), [payables, normalizedOuts, usedTxIds]);
+  return { suggestions, isLoading, error };
 }
 
 export interface PayablePaymentChoice {

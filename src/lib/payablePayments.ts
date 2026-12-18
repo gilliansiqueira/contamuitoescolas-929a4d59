@@ -1,6 +1,7 @@
-import { normalizeTipo } from '@/lib/classificationUtils';
+import { getEffectiveClassification, normalizeTipo } from '@/lib/classificationUtils';
 import { addDaysIso, ANTES_DIAS, DEPOIS_DIAS, tolerance } from '@/lib/payableMatching';
 import type { ProjectedEntry } from '@/lib/projectionEngine';
+import type { TypeClassification } from '@/types/financial';
 
 /** Marcação de baixa criada pela nova ação; registros antigos têm excluirPrevisao=false. */
 export interface PayableProjectionMark {
@@ -132,4 +133,45 @@ export function payableFromProjection(entry: ProjectedEntry): PayablePaymentItem
     valor: Math.abs(entry.valor),
     dueDate: entry.dataProjetada,
   };
+}
+
+/** Conta a pagar prevista que a equipe pode baixar: só previsão de despesa do Contas a Pagar. */
+export function isPayableProjection(entry: ProjectedEntry, classifications: TypeClassification[]): boolean {
+  return entry.origem === 'contas_pagar'
+    && entry.tipoRegistro === 'projetado'
+    && entry.impacto < 0
+    && getEffectiveClassification(entry, classifications) === 'despesa';
+}
+
+export interface PayableDayCount { open: number; openValue: number; paid: number }
+
+/** Quantas contas previstas cada dia tem em aberto e já marcadas como pagas (só para exibição). */
+export function countPayablesByDay(
+  openEntries: ProjectedEntry[],
+  paidEntries: ProjectedEntry[],
+  classifications: TypeClassification[],
+): Map<string, PayableDayCount> {
+  const byDay = new Map<string, PayableDayCount>();
+  const at = (day: string) => {
+    let count = byDay.get(day);
+    if (!count) { count = { open: 0, openValue: 0, paid: 0 }; byDay.set(day, count); }
+    return count;
+  };
+  for (const entry of openEntries) {
+    if (!isPayableProjection(entry, classifications)) continue;
+    const count = at(entry.dataProjetada);
+    count.open += 1;
+    count.openValue += Math.abs(entry.valor);
+  }
+  for (const entry of paidEntries) {
+    if (isPayableProjection(entry, classifications)) at(entry.dataProjetada).paid += 1;
+  }
+  return byDay;
+}
+
+/** Contas com uma saída de valor igual em destaque; cada saída conta para uma conta só. */
+export function countSuggestedPayments(suggestions: Iterable<PayablePaymentSuggestion>): number {
+  const used = new Set<string>();
+  for (const suggestion of suggestions) if (suggestion.suggestedTxId) used.add(suggestion.suggestedTxId);
+  return used.size;
 }
