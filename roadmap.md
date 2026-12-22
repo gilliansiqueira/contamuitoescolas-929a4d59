@@ -50,6 +50,6 @@
 - [x] Botão “Ver contas (N)” em cada dia previsto, valor de Saída Prevista clicável e aviso “Conferir contas em aberto” com lista do período; conferido em Dourados (71 contas, sem gravar) e marcar/desfazer em lote em empresa temporária
 
 ## Consulta dos lançamentos diários pelos clientes
-- [ ] Detalhes das quatro colunas no computador e celular, somente leitura
-- [ ] Testes de correspondência com totais, período e histórico mensal
-- [ ] Conferência com cliente e preservação dos controles da equipe
+- [x] Detalhes das quatro colunas no computador e celular, somente leitura
+- [x] Testes de correspondência com totais, período e histórico mensal; 36 testes aprovados
+- [x] Conferência com conta cliente temporária nos quatro detalhes, computador e celular; janela operacional da equipe preservada, sem gravar pagamentos
