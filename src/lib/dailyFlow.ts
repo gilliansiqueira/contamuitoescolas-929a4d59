@@ -12,8 +12,22 @@ import { remainingDayForecast } from '@/lib/currentDayForecast';
 
 const IGNORADOS_BANCO = new Set([IGNORADO_ENTRADA, IGNORADO_SAIDA]);
 
+export type DailyDetailColumn = 'entradaPrevista' | 'saidaPrevista' | 'entradaRealizada' | 'saidaRealizada';
+export interface DailyDetailItem {
+  id: string;
+  descricao: string;
+  categoria: string;
+  valor: number;
+  origem: string;
+  dataOriginal?: string;
+  historico?: boolean;
+}
+export type DailyDetails = Record<DailyDetailColumn, DailyDetailItem[]>;
+const emptyDetails = (): DailyDetails => ({ entradaPrevista: [], saidaPrevista: [], entradaRealizada: [], saidaRealizada: [] });
+
 export interface DayRow {
   data: string;
+  details?: DailyDetails;
   saldoFinalPrevisto: number;
   saldoFinalRealizado: number;
   saldoFinalProjecao: number;
@@ -48,8 +62,10 @@ export interface BuildDailyRowsInput {
 export function buildDailyRows({ allDays, priorSaldo, projected, realized, classifications, historicalRows, monthSources, modelItems, todayStr = new Date().toISOString().slice(0, 10) }: BuildDailyRowsInput): DayRow[] {
   const pendingToday = remainingDayForecast(projected.filter(e => e.dataProjetada === todayStr), realized, todayStr, classifications);
   const daySet = new Set(allDays);
+  const detailsByDate: Record<string, DailyDetails> = {};
   const byDate: Record<string, { entradaPrevista: number; entradaRealizada: number; saidaPrevista: number; saidaRealizada: number; operacoesPrev: number; operacoesReal: number; ignorados: number }> = {};
   const ensureDay = (data: string) => {
+    if (!detailsByDate[data]) detailsByDate[data] = emptyDetails();
     if (!byDate[data]) byDate[data] = { entradaPrevista: 0, entradaRealizada: 0, saidaPrevista: 0, saidaRealizada: 0, operacoesPrev: 0, operacoesReal: 0, ignorados: 0 };
     return byDate[data];
   };
@@ -67,8 +83,11 @@ export function buildDailyRows({ allDays, priorSaldo, projected, realized, class
     if (valor === 0) return;
     const d = ensureDay(data);
     if (!meta.entraNoResultado) d.operacoesReal += meta.sinal === 'somar' ? valor : -valor;
-    else if (meta.sinal === 'somar') d.entradaRealizada += valor;
-    else d.saidaRealizada += valor;
+    else {
+      const column = meta.sinal === 'somar' ? 'entradaRealizada' : 'saidaRealizada';
+      d[column] += valor;
+      detailsByDate[data][column].push({ id: `historico-${r.month}-${r.tipo_valor}-${detailsByDate[data][column].length}`, descricao: `Resumo mensal — ${r.tipo_valor}`, categoria: r.tipo_valor, valor, origem: 'Histórico mensal', historico: true });
+    }
   });
   projected.forEach(e => {
     const data = e.dataProjetada;
@@ -77,7 +96,9 @@ export function buildDailyRows({ allDays, priorSaldo, projected, realized, class
     const impact = e.impacto;
     if (impact === 0) return;
     if (!resolveEntryLedgerRule(e, classifications).entraNoResultado) { byDate[data].operacoesPrev += impact; return; }
-    if (impact > 0) byDate[data].entradaPrevista += impact; else byDate[data].saidaPrevista += Math.abs(impact);
+    const column = impact > 0 ? 'entradaPrevista' : 'saidaPrevista';
+    byDate[data][column] += Math.abs(impact);
+    detailsByDate[data][column].push({ id: `${e.id}-${data}`, descricao: e.descricao, categoria: e.categoria, valor: Math.abs(impact), origem: e.origem, dataOriginal: e.dataOriginal });
   });
   realized.forEach(e => {
     const data = e.data;
@@ -87,7 +108,9 @@ export function buildDailyRows({ allDays, priorSaldo, projected, realized, class
     if (impact === 0) return;
     if (IGNORADOS_BANCO.has((e as any).tipoOriginal ?? '')) { byDate[data].ignorados += impact; return; }
     if (!resolveEntryLedgerRule(e, classifications).entraNoResultado) { byDate[data].operacoesReal += impact; return; }
-    if (impact > 0) byDate[data].entradaRealizada += impact; else byDate[data].saidaRealizada += Math.abs(impact);
+    const column = impact > 0 ? 'entradaRealizada' : 'saidaRealizada';
+    byDate[data][column] += Math.abs(impact);
+    detailsByDate[data][column].push({ id: e.id, descricao: e.descricao, categoria: e.categoria, valor: Math.abs(impact), origem: e.origem });
   });
   // Cutoff: último dia com QUALQUER movimento realizado.
   // Lançamentos do extrato com data futura (agendados) não empurram o corte além de hoje.
@@ -121,7 +144,7 @@ export function buildDailyRows({ allDays, priorSaldo, projected, realized, class
     // Depois do corte, o agendado no extrato conta como previsão do seu dia.
     else saldoProj += d.entradaPrevista - d.saidaPrevista + d.operacoesPrev + d.entradaRealizada - d.saidaRealizada + d.operacoesReal + d.ignorados;
     return {
-      data, entradaPrevista: d.entradaPrevista, entradaRealizada: d.entradaRealizada, saidaPrevista: d.saidaPrevista, saidaRealizada: d.saidaRealizada,
+      data, details: detailsByDate[data] ?? emptyDetails(), entradaPrevista: d.entradaPrevista, entradaRealizada: d.entradaRealizada, saidaPrevista: d.saidaPrevista, saidaRealizada: d.saidaRealizada,
       operacoes, ignorados: d.ignorados, saldoFinal: saldo, saldoFinalPrevisto: saldoPrev, saldoFinalRealizado: saldoReal, saldoFinalProjecao: saldoProj,
       isWeekend: isWeekend(data), dayOfWeek: getDayOfWeek(data), isAfterCutoff,
       entradaRestante, saidaRestante, includesPendingToday,

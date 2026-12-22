@@ -24,6 +24,8 @@ import { buildDailyRows, closingEstimate as estimateClosing } from '@/lib/dailyF
 import type { FinancialEntry } from '@/types/financial';
 import type { ProjectedEntry } from '@/lib/projectionEngine';
 import { IGNORADO_ENTRADA, IGNORADO_SAIDA } from '@/lib/bankCashflowOverlay';
+import { DailyMovementDialog, DAILY_DETAIL_LABELS } from '@/components/DailyMovementDialog';
+import type { DailyDetailColumn, DayRow } from '@/lib/dailyFlow';
 import { PayableDayDialog } from '@/components/PayableDayDialog';
 import { useAuth } from '@/hooks/useAuth';
 import { countPayablesByDay, countSuggestedPayments, isPayableProjection, payableFromProjection, type PayableDayCount } from '@/lib/payablePayments';
@@ -42,6 +44,7 @@ function formatCurrency(v: number) {
 export function DailyFlowTable({ schoolId, selectedMonth }: DailyFlowTableProps) {
   const isMobile = useIsMobile();
   const { isAdmin } = useAuth();
+  const [openDetail, setOpenDetail] = useState<{ date: string; column: DailyDetailColumn } | null>(null);
   const [openRange, setOpenRange] = useState<{ from: string; to: string } | null>(null);
   const setOpenDay = (day: string) => setOpenRange({ from: day, to: day });
   const { entries: projectedEntries, paidPayableEntries, payableMarksByKey, isLoading: projectionLoading } = useProjectedEntries(schoolId);
@@ -123,6 +126,10 @@ export function DailyFlowTable({ schoolId, selectedMonth }: DailyFlowTableProps)
     classifications, historicalRows: historicalRows as any, monthSources, modelItems,
   }), [allDays, adjustedProjectedEntries, realizedEntries, saldoInicialPeriodo, classifications, historicalRows, monthSources, modelItems]);
 
+  const detailDay = openDetail ? dailyData.find(day => day.data === openDetail.date) : undefined;
+  const detailDialog = detailDay && openDetail && <DailyMovementDialog key={`${schoolId}-${openDetail.date}-${openDetail.column}`} day={detailDay} column={openDetail.column} onClose={() => setOpenDetail(null)} />;
+  const detailValue = (day: DayRow, column: DailyDetailColumn) => <button type="button" onClick={() => setOpenDetail({ date: day.data, column })} className="rounded underline decoration-dotted underline-offset-2 hover:decoration-solid focus:outline-none focus:ring-2 focus:ring-ring" aria-label={`Ver ${DAILY_DETAIL_LABELS[column].toLowerCase()} de ${formatDateBR(day.data)}`} title="Ver os lançamentos deste valor">{formatCurrency(day[column])}</button>;
+
   // Saldo final oficial vem da SSOT (invariante saldoInicial(M+1) = saldoFinal(M)).
   const saldoFinalPeriodo = saldoFinalPeriodoSSOT;
   const lastMonth = months[months.length - 1];
@@ -177,7 +184,7 @@ export function DailyFlowTable({ schoolId, selectedMonth }: DailyFlowTableProps)
     </div>
   );
   // Em dias já realizados a previsão não pesa mais no fechamento: o botão só aparece se houver baixa para desfazer.
-  const payableButton = (day: string, count: PayableDayCount | undefined) => payablesReady && count && ((count.open > 0 && pendingDaySet.has(day)) || count.paid > 0) && (
+  const payableButton = (day: string, count: PayableDayCount | undefined) => isAdmin && payablesReady && count && ((count.open > 0 && pendingDaySet.has(day)) || count.paid > 0) && (
     <button type="button" data-export-hide onClick={() => setOpenDay(day)} className="inline-flex items-center gap-1 whitespace-nowrap rounded-md border border-primary/40 bg-primary/5 px-2 py-0.5 text-[11px] font-medium text-primary hover:bg-primary/10 focus:outline-none focus:ring-2 focus:ring-ring" aria-label={`Ver contas de ${formatDateBR(day)}`}>
       <ListChecks className="h-3 w-3" />
       {count.open > 0 && pendingDaySet.has(day) ? `Ver contas (${count.open})` : 'Ver contas'}{count.paid > 0 ? ` · ${count.paid} ${count.paid === 1 ? 'paga' : 'pagas'}` : ''}
@@ -217,6 +224,7 @@ export function DailyFlowTable({ schoolId, selectedMonth }: DailyFlowTableProps)
           <CompactStat label="Saída realizada" value={formatCurrency(totals.saidaRealizada)} valueClassName="text-destructive" />
         </div>
 
+        <p className="text-xs text-muted-foreground" data-export-hide>Clique nos valores para ver os lançamentos do dia.</p>
         {payableNotice}
 
         <div className="flex items-center justify-between px-1">
@@ -234,7 +242,7 @@ export function DailyFlowTable({ schoolId, selectedMonth }: DailyFlowTableProps)
             const showReal = !day.isAfterCutoff;
             return (
               <div key={day.data} className={`glass-card rounded-lg px-3 py-2 ${day.saldoFinalProjecao < 0 ? 'bg-destructive/5' : ''}`}>
-                <button type="button" onClick={() => setOpenDay(day.data)} className="mb-1.5 flex w-full items-center justify-between gap-2 rounded text-left focus:outline-none focus:ring-2 focus:ring-ring" aria-label={`Abrir contas previstas de ${formatDateBR(day.data)}`}>
+                <button type="button" onClick={() => isAdmin ? setOpenDay(day.data) : setOpenDetail({ date: day.data, column: day.entradaRealizada > 0 ? 'entradaRealizada' : 'entradaPrevista' })} className="mb-1.5 flex w-full items-center justify-between gap-2 rounded text-left focus:outline-none focus:ring-2 focus:ring-ring" aria-label={`${isAdmin ? 'Abrir contas previstas' : 'Ver lançamentos'} de ${formatDateBR(day.data)}`}>
                   <span className="text-xs font-semibold text-foreground">
                     {formatDateBR(day.data)} <span className="text-muted-foreground font-normal">· {day.dayOfWeek}</span>
                   </span>
@@ -245,16 +253,16 @@ export function DailyFlowTable({ schoolId, selectedMonth }: DailyFlowTableProps)
                 {payableCounts.has(day.data) && <div className="mb-1.5">{payableButton(day.data, payableCounts.get(day.data))}</div>}
                 <div className="grid grid-cols-2 gap-x-3 gap-y-0.5 text-[10px]">
                   {day.entradaPrevista > 0 && (
-                    <div className="flex justify-between"><span className="text-muted-foreground">Ent. prev.</span><span className="text-blue-600 dark:text-blue-300 font-medium">{formatCurrency(day.entradaPrevista)}</span></div>
+                    <div className="flex justify-between"><span className="text-muted-foreground">Ent. prev.</span><span className="text-blue-600 dark:text-blue-300 font-medium">{detailValue(day, 'entradaPrevista')}</span></div>
                   )}
                   {showReal && day.entradaRealizada > 0 && (
-                    <div className="flex justify-between"><span className="text-muted-foreground">Ent. real.</span><span className="text-primary font-medium">{formatCurrency(day.entradaRealizada)}</span></div>
+                    <div className="flex justify-between"><span className="text-muted-foreground">Ent. real.</span><span className="text-primary font-medium">{detailValue(day, 'entradaRealizada')}</span></div>
                   )}
                   {day.saidaPrevista > 0 && (
-                    <div className="flex justify-between"><span className="text-muted-foreground">Saí. prev.</span><span className="text-orange-500 font-medium">{formatCurrency(day.saidaPrevista)}</span></div>
+                    <div className="flex justify-between"><span className="text-muted-foreground">Saí. prev.</span><span className="text-orange-500 font-medium">{detailValue(day, 'saidaPrevista')}</span></div>
                   )}
                   {showReal && day.saidaRealizada > 0 && (
-                    <div className="flex justify-between"><span className="text-muted-foreground">Saí. real.</span><span className="text-destructive font-medium">{formatCurrency(day.saidaRealizada)}</span></div>
+                    <div className="flex justify-between"><span className="text-muted-foreground">Saí. real.</span><span className="text-destructive font-medium">{detailValue(day, 'saidaRealizada')}</span></div>
                   )}
                   {day.ignorados !== 0 && (
                     <div className="flex justify-between"><span className="text-muted-foreground">Ignorados (banco)</span><span className="text-muted-foreground font-medium">{formatCurrency(day.ignorados)}</span></div>
@@ -272,6 +280,7 @@ export function DailyFlowTable({ schoolId, selectedMonth }: DailyFlowTableProps)
             );
           })}
         </div>
+        {detailDialog}
         {openRange && <PayableDayDialog open onOpenChange={open => { if (!open) setOpenRange(null); }} schoolId={schoolId} date={openRange.from} dateTo={openRange.to} entries={adjustedProjectedEntries} paidEntries={paidPayableEntries} marksByKey={payableMarksByKey} classifications={classifications} canEdit={isAdmin} />}
       </motion.div>
     );
@@ -305,6 +314,7 @@ export function DailyFlowTable({ schoolId, selectedMonth }: DailyFlowTableProps)
         Fechamento previsto: {formatCurrency(saldoFinalPeriodo)}.
       </div>}
 
+      <p className="text-xs text-muted-foreground" data-export-hide>Clique nos valores para ver os lançamentos do dia.</p>
       {payableNotice}
 
       <div className="glass-card rounded-xl overflow-hidden">
@@ -355,23 +365,23 @@ export function DailyFlowTable({ schoolId, selectedMonth }: DailyFlowTableProps)
                         !hasMovement && !day.isWeekend ? 'opacity-60' : ''
                       } ${day.isAfterCutoff ? 'bg-blue-500/[0.03] dark:bg-blue-300/[0.06]' : ''}`}
                     >
-                      <td className="px-3 py-2 font-medium text-foreground"><div className="flex flex-wrap items-center gap-2"><button type="button" onClick={() => setOpenDay(day.data)} className="rounded hover:text-primary hover:underline focus:outline-none focus:ring-2 focus:ring-ring" aria-label={`Abrir contas previstas de ${formatDateBR(day.data)}`}>{formatDateBR(day.data)}</button>{payableButton(day.data, payableCounts.get(day.data))}</div></td>
+                      <td className="px-3 py-2 font-medium text-foreground"><div className="flex flex-wrap items-center gap-2"><>{isAdmin ? <button type="button" onClick={() => setOpenDay(day.data)} className="rounded hover:text-primary hover:underline focus:outline-none focus:ring-2 focus:ring-ring" aria-label={`Abrir contas previstas de ${formatDateBR(day.data)}`}>{formatDateBR(day.data)}</button> : <span>{formatDateBR(day.data)}</span>}</>{payableButton(day.data, payableCounts.get(day.data))}</div></td>
                       <td className={`px-3 py-2 ${day.isWeekend ? 'text-muted-foreground font-semibold' : 'text-muted-foreground'}`}>
                         {day.dayOfWeek}
                       </td>
                       <td className="px-3 py-2 text-right text-blue-600 dark:text-blue-300">
-                        {showPrev && day.entradaPrevista > 0 ? formatCurrency(day.entradaPrevista) : '—'}
+                        {showPrev && day.entradaPrevista > 0 ? detailValue(day, 'entradaPrevista') : '—'}
                       </td>
                       <td className="px-3 py-2 text-right text-primary">
-                        {showReal && day.entradaRealizada > 0 ? formatCurrency(day.entradaRealizada) : '—'}
+                        {showReal && day.entradaRealizada > 0 ? detailValue(day, 'entradaRealizada') : '—'}
                       </td>
                       <td className="px-3 py-2 text-right text-orange-500">
                         {showPrev && day.saidaPrevista > 0
-                          ? <button type="button" onClick={() => setOpenDay(day.data)} className="rounded underline decoration-dotted underline-offset-2 hover:decoration-solid focus:outline-none focus:ring-2 focus:ring-ring" title="Ver as contas previstas deste dia">{formatCurrency(day.saidaPrevista)}</button>
+                          ? detailValue(day, 'saidaPrevista')
                           : '—'}
                       </td>
                       <td className="px-3 py-2 text-right text-destructive">
-                        {showReal && day.saidaRealizada > 0 ? formatCurrency(day.saidaRealizada) : '—'}
+                        {showReal && day.saidaRealizada > 0 ? detailValue(day, 'saidaRealizada') : '—'}
                       </td>
                       <td className={`px-3 py-2 text-right ${day.operacoes >= 0 ? 'text-purple-600' : 'text-purple-700'}`}>
                         {day.operacoes !== 0 ? formatCurrency(day.operacoes) : '—'}
@@ -422,6 +432,7 @@ export function DailyFlowTable({ schoolId, selectedMonth }: DailyFlowTableProps)
           </table>
         </div>
       </div>
+      {detailDialog}
       {openRange && <PayableDayDialog open onOpenChange={open => { if (!open) setOpenRange(null); }} schoolId={schoolId} date={openRange.from} dateTo={openRange.to} entries={adjustedProjectedEntries} paidEntries={paidPayableEntries} marksByKey={payableMarksByKey} classifications={classifications} canEdit={isAdmin} />}
     </motion.div>
   );

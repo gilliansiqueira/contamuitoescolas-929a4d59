@@ -48,3 +48,8 @@
 - [x] Fonte oficial de projeções, Meu Dia e consultas atualizados sem recálculo fora da SSOT
 - [x] 36 testes aprovados; baixa/desfazer conferidos na prévia, cliente somente leitura e Dourados com sugestão real, sem baixas automáticas
 - [x] Botão “Ver contas (N)” em cada dia previsto, valor de Saída Prevista clicável e aviso “Conferir contas em aberto” com lista do período; conferido em Dourados (71 contas, sem gravar) e marcar/desfazer em lote em empresa temporária
+
+## Consulta dos lançamentos diários pelos clientes
+- [ ] Detalhes das quatro colunas no computador e celular, somente leitura
+- [ ] Testes de correspondência com totais, período e histórico mensal
+- [ ] Conferência com cliente e preservação dos controles da equipe
