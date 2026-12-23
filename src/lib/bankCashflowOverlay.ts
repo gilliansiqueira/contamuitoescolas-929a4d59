@@ -39,7 +39,7 @@ export interface CashflowOverlayRow {
  * as linhas normalmente — "A classificar" segue a regra de não classificado.
  */
 export function applyCashflowOverlay(
-  entries: FinancialEntry[], cashflow: CashflowOverlayRow[], startDate: string, schoolId: string,
+  entries: FinancialEntry[], cashflow: CashflowOverlayRow[], startDate: string, schoolId: string, today?: string,
 ): FinancialEntry[] {
   // Realizado antigo (planilha) sai do cálculo a partir do corte. Lançamentos
   // manuais ficam: representam contas que não estão no Fluxo Bancário.
@@ -55,7 +55,9 @@ export function applyCashflowOverlay(
     school_id: schoolId,
     // "Ignorar" no banco: fora do Resultado, mas mexe no saldo (o dinheiro passou pela conta).
     tipoOriginal: overlayTipoOriginal(c.tipo_nome, c.tipo, c.item_nome),
-    tipoRegistro: c.is_forecast ? 'projetado' : 'realizado',
+    // Agendado no extrato (data depois de hoje) é previsão mesmo sem a marca de "futuro":
+    // senão o corte realizado avança e a previsão nativa do mesmo dia soma em dobro.
+    tipoRegistro: c.is_forecast || (!!today && c.data > today) ? 'projetado' : 'realizado',
     editadoManualmente: false,
   } as FinancialEntry));
   return [...kept, ...added].sort((a, b) => a.data.localeCompare(b.data));

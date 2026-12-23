@@ -25,6 +25,7 @@ import {
   computeSaldoFinalRealizado,
   prevMonth,
   includeEntryForMonth,
+  isReplacedByBankForecast,
   computeFluxoCutoff,
 
   resolveMonthSource,
@@ -359,6 +360,8 @@ function FinancialDashboard({ schoolId, selectedMonth }: DashboardProps) {
       if (e.data < today) return false;
       const m = e.data.slice(0, 7);
       const src = monthSources[m];
+      // Previsão nativa trocada pelo agendamento do extrato: mesma regra do Fluxo Diário (sem somar em dobro).
+      if (isReplacedByBankForecast({ ...e, dataProjetada: (e as any).dataProjetada ?? e.data } as any, movementCtx, today)) return false;
       // Não desenha dias para meses cujo source é histórico
       return src !== 'historico';
     });
@@ -400,7 +403,7 @@ function FinancialDashboard({ schoolId, selectedMonth }: DashboardProps) {
       saldo += d.entradas - d.saidas;
       return { data: data.slice(5).split('-').reverse().join('/'), fullDate: data, entradas: d.entradas, saidas: d.saidas, saldo };
     });
-  }, [activeEntries, classifications, saldoInicialCalculado, monthSources, sourcesUsed.onlyHistorico, historicalRows, selectedMonths, selectedMonth, tipoAggregations]);
+  }, [activeEntries, classifications, saldoInicialCalculado, monthSources, sourcesUsed.onlyHistorico, historicalRows, selectedMonths, selectedMonth, tipoAggregations, movementCtx]);
 
   // ─── Gráfico de barras mensal: Receitas vs Despesas (combina upload + histórico + snapshot) ───
   const monthlyChart = useMemo(() => {

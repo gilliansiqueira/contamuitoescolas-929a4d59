@@ -53,3 +53,6 @@
 - [x] Detalhes das quatro colunas no computador e celular, somente leitura
 - [x] Testes de correspondência com totais, período e histórico mensal; 36 testes aprovados
 - [x] Conferência com conta cliente temporária nos quatro detalhes, computador e celular; janela operacional da equipe preservada, sem gravar pagamentos
+
+## Agendamentos do extrato contados em dobro (Manaus Laranjeiras)
+- [x] Extrato com data futura tratado como previsão (Fluxo Diário e avisos do Dashboard); conferido na tela em Manaus Laranjeiras (fechamento R$ 9.179,84) e Manaus Centro; Cuiabá sem mudança (já marcado como futuro); Floripa Santa Mônica e Palmital não abertos na tela

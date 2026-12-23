@@ -1,3 +1,4 @@
+import { todayInSaoPaulo } from '@/lib/projectionReplace';
 import { useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -193,7 +194,7 @@ export function CashflowConference({ schoolId, accounts, txs }: Props) {
         bankIni={active.reduce((s, a) => s + accountBalances(a, txs, dayBefore(`${cfg.start_month}-01`)).total, 0)}
         bankFim={active.reduce((s, a) => s + accountBalances(a, txs, cfg.synced_through!).total, 0)}
         bankFimMonth={(() => { const [y, m] = cfg.start_month.split('-').map(Number); const end = `${cfg.start_month}-${String(new Date(y, m, 0).getDate()).padStart(2, '0')}`; const d = cfg.synced_through! < end ? cfg.synced_through! : end; return active.reduce((s, a) => s + accountBalances(a, txs, d).total, 0); })()}
-        forecastTxIds={new Set(txs.filter(t => t.is_forecast).map(t => t.id))} />}
+        forecastTxIds={(() => { const today = todayInSaoPaulo(); return new Set(txs.filter(t => t.is_forecast || t.data > today).map(t => t.id)); })()} />}
 
 
       {(data.dups.length > 0 || data.splitDiff.length > 0 || data.semPar.length + data.pairOut.length > 0) && (

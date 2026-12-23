@@ -9,7 +9,7 @@ import { syncWeekendAllowedSchools, setSchoolAllowsWeekend } from '@/lib/dateUti
 
 // Bump when the canonical fetch strategy changes so React Query does not keep
 // totals computed from old, non-deterministic paginated responses in memory.
-const DATA_FETCH_VERSION = 'bank-forecast-separation-v4';
+const DATA_FETCH_VERSION = 'bank-forecast-separation-v5';
 
 // ─── Schools ────────────────────────────────────────
 export function useSchools() {
@@ -141,7 +141,7 @@ async function withCashflowSource(schoolId: string, entries: FinancialEntry[]): 
     ...row,
     is_forecast: forecastIds.has(row.bank_transaction_id),
     item_nome: row.model_item_id ? itemName.get(row.model_item_id) ?? null : null,
-  })), `${cfg.start_month}-01`, schoolId);
+  })), `${cfg.start_month}-01`, schoolId, todayInSaoPaulo());
 }
 
 // Colunas realmente usadas pelas telas (mapEntry). Buscar só estas reduz o
