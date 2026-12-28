@@ -8,6 +8,7 @@ import { supabase } from '@/integrations/supabase/client';
 import type { School } from '@/types/financial';
 import { useAuth } from '@/hooks/useAuth';
 import { isInMyPortfolio } from '@/lib/myPortfolio';
+import { responsibleOptions } from '@/lib/responsibleOptions';
 import {
   useManagementResponsibleDisplayNames,
   useManagementPortfolio,
@@ -406,7 +407,7 @@ export function ManagementCenter({ schools, onSelect, onSignOut }: Props) {
     responsibleCandidates.forEach(candidate => grouped.set(candidate.school_id, [...(grouped.get(candidate.school_id) ?? []), candidate]));
     return grouped;
   }, [responsibleCandidates]);
-  // Toda a equipe (não só quem já tem a empresa): escolher alguém já liga a empresa na carteira dela.
+  // Toda a equipe, proprietárias incluídas (não só quem já tem a empresa): escolher alguém já liga a empresa na carteira dela.
   const { data: teamMembers = [] } = useQuery({
     queryKey: ['management-team-members'],
     enabled: isSuperAdmin,
@@ -415,10 +416,7 @@ export function ManagementCenter({ schools, onSelect, onSignOut }: Props) {
         supabase.from('user_roles').select('user_id, role'),
         supabase.from('profiles').select('user_id, email'),
       ]);
-      const supers = new Set((roles ?? []).filter(r => r.role === 'super_admin').map(r => r.user_id));
-      const admins = new Set((roles ?? []).filter(r => r.role === 'admin').map(r => r.user_id));
-      return (profs ?? []).filter(p => admins.has(p.user_id) && !supers.has(p.user_id)).map(p => ({ user_id: p.user_id, email: p.email }))
-        .sort((a, b) => a.email.localeCompare(b.email));
+      return responsibleOptions(roles ?? [], profs ?? []);
     },
   });
   const [accessOpen, setAccessOpen] = useState(false);
