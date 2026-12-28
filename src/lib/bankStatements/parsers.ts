@@ -1429,10 +1429,26 @@ export function isStoneCardReceivable(d: string): boolean {
 /** PDF do Bradesco às vezes grava só o número do documento ("1353111") no lugar do nome (Agência One, 18/12). */
 const isDocNumberOnly = (s: string) => /^[\d\s./-]+$/.test((s ?? '').trim());
 
+/** BB Excel omite a contraparte e deixa apenas o tipo; não confundir tipos diferentes. */
+const genericBankOperation = (s: string): string | null => {
+  const n = normalizeDesc(s).replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+  if (/^pix (enviado|recebido)$/.test(n)) return 'pix';
+  if (n === 'pagamento de boleto') return 'boleto';
+  if (n === 'ted credito em conta') return 'ted';
+  return null;
+};
+const sameGenericBankOperation = (generic: string, detailed: string): boolean => {
+  const kind = genericBankOperation(generic);
+  if (!kind) return false;
+  const n = normalizeDesc(detailed).replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+  return kind === 'boleto' ? /^pagamento de boleto\b/.test(n) : new RegExp(`^${kind}\\b`).test(n);
+};
+
 export function sameBankEntryText(a: string, b: string): boolean {
   if (sameCounterpartyTokens(a, b)) return true;
   // Sem texto para comparar: com dia, sentido e valor iguais (garantidos por quem chama), é o mesmo lançamento.
   if (isDocNumberOnly(a) || isDocNumberOnly(b)) return true;
+  if (sameGenericBankOperation(a, b) || sameGenericBankOperation(b, a)) return true;
   if (isStoneCardReceivable(a) && isStoneCardReceivable(b)) return true;
   if (isBradescoInvestResgate(a) && isBradescoInvestResgate(b)) return true;
   const aa = bradescoAlias(a);

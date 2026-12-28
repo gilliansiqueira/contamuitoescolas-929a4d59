@@ -1,5 +1,10 @@
 # Roadmap
 
+## São Carlos — duplicados no Banco do Brasil
+- [x] Guardadas 14 cópias de segurança e removidas apenas as repetições; preservados os 22 novos e 61 originais OFX de 01–17/12
+- [x] Conferidos vínculos e saldo corrente por consulta: 18/12 R$ 0,00 após movimentos posteriores ao OFX; 28/12 R$ 16.599,92; planilha sem saldo impresso, sem conferência visual com conta da usuária
+- [x] Comparação de textos genéricos BB testada com pareamento um para um; 649 testes aprovados, 5 pulados
+
 ## Texto da IA nos relatórios mensais
 - [x] Usar as categorias reais da Análise de Despesas, nunca `fluxo_realizado`
 - [x] Retirar toda a seção de próximos passos dos relatórios, mantendo a Projeção inalterada
