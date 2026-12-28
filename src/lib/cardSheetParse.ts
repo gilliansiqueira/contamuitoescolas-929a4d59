@@ -53,6 +53,11 @@ export function detectHeader(rows: unknown[][]): { headerRow: number; map: Colum
     });
     const nsuIdx = (rows[r] ?? []).findIndex(c => /(codigo|cod\.?) nsu|^nsu$/.test(norm(c)));
     if (nsuIdx >= 0) map.nsu = nsuIdx;
+    // Controle de Créditos do Omni: "Pagamento" é a data da venda no cartão e "Liquidação" o repasse previsto.
+    const hs = (rows[r] ?? []).map(norm);
+    if (hs.includes('pagador') && hs.includes('liquidacao') && hs.includes('pagamento')) {
+      map.data_venda = hs.indexOf('pagamento'); map.data_pagamento = hs.indexOf('liquidacao');
+    }
     if (Object.keys(map).length >= 3) return { headerRow: r, map };
   }
   return { headerRow: 0, map: {} };

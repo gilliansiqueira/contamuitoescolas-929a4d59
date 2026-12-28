@@ -13,6 +13,8 @@ import { CARD_FIELDS, detectHeader, parseCsvText, decodeCsvBytes, parseCardSheet
 import { fmtBRL, fmtDate } from './shared';
 import { useCardCoverage } from '@/hooks/useCardCoverage';
 import { CARD_RECON_START } from '@/lib/cardDeposit';
+import { omniRowKeySuffix, isOmniCreditRaw } from '@/lib/cardOmniMatch';
+import { CardControlPanel } from './CardControlPanel';
 
 const db = supabase as any;
 type Kind = 'recebimento' | 'venda';
@@ -45,7 +47,8 @@ function Uploader({ schoolId, kind, onDone }: { schoolId: string; kind: Kind; on
     if (adq) {
       const { data } = await db.from('card_sheet_imports').select('column_map').eq('school_id', schoolId).eq('kind', kind).eq('adquirente', adq).order('imported_at', { ascending: false }).limit(1);
       const saved = data?.[0]?.column_map as ColumnMap | undefined;
-      if (saved && Object.keys(saved).length >= Object.keys(m).length) m = saved;
+      const omniCreditos = isOmniCreditRaw(Object.fromEntries((rows[det.headerRow] ?? []).map(c => [String(c ?? ''), 1])));
+      if (saved && !omniCreditos && Object.keys(saved).length >= Object.keys(m).length) m = saved;
     }
     setFile({ name: f.name, hash: await sha256(buf), rows }); setHeaderRow(det.headerRow); setMap(m);
   };
@@ -60,9 +63,13 @@ function Uploader({ schoolId, kind, onDone }: { schoolId: string; kind: Kind; on
     setSaving(true);
     try {
       // Reenvio do mesmo período/adquirente substitui só os envios anteriores contidos nesse período.
-      const { data: old } = await db.from('card_sheet_imports').select('id,period_from,period_to').eq('school_id', schoolId).eq('kind', kind).eq('adquirente', adq);
-      const replace = (old ?? []).filter((o: any) => o.period_from && o.period_from >= res.from! && o.period_to <= res.to!).map((o: any) => o.id);
-      if (replace.length) await db.from('card_sheet_imports').delete().in('id', replace);
+      // Omni (Controle de Créditos): nunca apaga envios anteriores; o mais recente vale na tela (ver cardOmniMatch).
+      const isOmni = kind === 'venda' && adq === 'Omni';
+      if (!isOmni) {
+        const { data: old } = await db.from('card_sheet_imports').select('id,period_from,period_to').eq('school_id', schoolId).eq('kind', kind).eq('adquirente', adq);
+        const replace = (old ?? []).filter((o: any) => o.period_from && o.period_from >= res.from! && o.period_to <= res.to!).map((o: any) => o.id);
+        if (replace.length) await db.from('card_sheet_imports').delete().in('id', replace);
+      }
       const { data: imp, error } = await db.from('card_sheet_imports').insert({
         school_id: schoolId, kind, adquirente: adq, source_file: file.name, file_hash: file.hash,
         period_from: res.from, period_to: res.to, rows_count: res.rows.length,
@@ -72,7 +79,7 @@ function Uploader({ schoolId, kind, onDone }: { schoolId: string; kind: Kind; on
       const payload = res.rows.map(r => ({
         school_id: schoolId, origem_upload_id: imp.id, source_kind: kind, source_file: file.name, imported_at: imp.imported_at,
         adquirente: adq, data_venda: r.data_venda, data_pagamento: r.data_pagamento, bruto: r.bruto, taxa: r.taxa, liquido: r.liquido,
-        bandeira: r.bandeira, forma: r.forma, parcela: r.parcela, nsu: r.nsu, row_key: r.row_key, raw: r.raw,
+        bandeira: r.bandeira, forma: r.forma, parcela: r.parcela, nsu: r.nsu, row_key: isOmni ? r.row_key + omniRowKeySuffix(r.raw) : r.row_key, raw: r.raw,
       }));
       let novas = 0;
       for (let i = 0; i < payload.length; i += 500) {
@@ -251,8 +258,9 @@ export function CardSheetsPanel({ schoolId }: { schoolId: string }) {
       <p className="text-xs text-muted-foreground">Material de conferência dos cartões. Nada aqui altera receitas, despesas ou saldo — o valor oficial continua vindo do extrato.</p>
       <div className="grid gap-4 lg:grid-cols-2">
         <Section schoolId={schoolId} kind="recebimento" title="Recebimentos das adquirentes" icon={CreditCard} hint="Planilha de recebimentos/agenda da maquininha (Stone, Cielo, Getnet…)." />
-        <Section schoolId={schoolId} kind="venda" title="Vendas" icon={ShoppingCart} hint="Relatório de vendas da maquininha ou do Sponte/Omni." />
+        <Section schoolId={schoolId} kind="venda" title="Vendas" icon={ShoppingCart} hint="Relatório de vendas da maquininha ou do Sponte/Omni. Para o controle de cartões, envie o Controle de Créditos do Omni (Exportar, Tudo do filtro, Excel) escolhendo Omni." />
       </div>
+      <CardControlPanel schoolId={schoolId} />
     </div>
   );
 }
