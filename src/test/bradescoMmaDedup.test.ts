@@ -19,3 +19,13 @@ describe('Bradesco: mesmo resgate com textos diferentes entre arquivos', () => {
     expect(sameBankEntryText('DEPOSITO C/C BDN', 'CARTAO CREDITO ANUIDADE')).toBe(false);
   });
 });
+
+describe('PDF que traz só o número do documento', () => {
+  it('casa com o lançamento do OFX que tem o nome', () => {
+    expect(sameBankEntryText('1353111', 'PIX RECEBIDO REM: ROSIANE GASPARIN GONC 18/12')).toBe(true);
+    expect(sameBankEntryText('PIX RECEBIDO REM: ROSIANE GASPARIN GONC 18/12', '1353111')).toBe(true);
+  });
+  it('não passa a juntar pessoas diferentes', () => {
+    expect(sameBankEntryText('PIX RECEBIDO REM: ROSIANE GASPARIN GONC 18/12', 'PIX RECEBIDO REM: KAREN LETI 18/12')).toBe(false);
+  });
+});

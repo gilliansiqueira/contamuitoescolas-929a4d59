@@ -1426,8 +1426,13 @@ export function isStoneCardReceivable(d: string): boolean {
   return /^recebivel de cartao\b/.test(n) || /^recebimento vendas\b/.test(n);
 }
 
+/** PDF do Bradesco às vezes grava só o número do documento ("1353111") no lugar do nome (Agência One, 18/12). */
+const isDocNumberOnly = (s: string) => /^[\d\s./-]+$/.test((s ?? '').trim());
+
 export function sameBankEntryText(a: string, b: string): boolean {
   if (sameCounterpartyTokens(a, b)) return true;
+  // Sem texto para comparar: com dia, sentido e valor iguais (garantidos por quem chama), é o mesmo lançamento.
+  if (isDocNumberOnly(a) || isDocNumberOnly(b)) return true;
   if (isStoneCardReceivable(a) && isStoneCardReceivable(b)) return true;
   if (isBradescoInvestResgate(a) && isBradescoInvestResgate(b)) return true;
   const aa = bradescoAlias(a);
