@@ -1,4 +1,4 @@
-import { isSicoobText, sicoobComplement, sameSicoobDescription } from './sicoobDescription';
+import { isSicoobText, isSicoobBank, sicoobComplement, sicoobOfxName, sameSicoobDescription } from './sicoobDescription';
 import { openPdfDocument } from '@/lib/pdfPassword';
 /**
  * Leitores de extratos bancários originais (OFX, CSV, Excel, PDF).
@@ -112,7 +112,12 @@ export function parseOFX(content: string): BankParseResult {
     const body = s[1];
     const data = toIsoDate(body.match(/<DTPOSTED>([^<\r\n]+)/i)?.[1] ?? '');
     const valor = parseBRNumber(body.match(/<TRNAMT>([^<\r\n]+)/i)?.[1] ?? '0');
-    const memo = (body.match(/<MEMO>([^<\r\n]+)/i)?.[1] ?? body.match(/<NAME>([^<\r\n]+)/i)?.[1] ?? '').trim();
+    let memo = (body.match(/<MEMO>([^<\r\n]+)/i)?.[1] ?? body.match(/<NAME>([^<\r\n]+)/i)?.[1] ?? '').trim();
+    // Sicoob grava o favorecido em NAME; sem ele a equipe vê só "PIX EMITIDO OUTRA IF".
+    if (isSicoobBank(bank) && /<MEMO>/i.test(body)) {
+      const nome = sicoobOfxName(body.match(/<NAME>([^<\r\n]+)/i)?.[1] ?? '');
+      if (nome) memo = `${memo} - ${nome}`;
+    }
     const fitid = body.match(/<FITID>([^<\r\n]+)/i)?.[1]?.trim();
     if (!data || valor === 0) continue;
     // Bradesco repete no OFX o lançamento exibido também em "Últimos lançamentos" (mesmo documento, outro FITID).
@@ -1113,6 +1118,78 @@ async function readPdfImageText(buf: ArrayBuffer): Promise<string> {
   return parts.join('\n');
 }
 
+/** BB "Extrato conta corrente" impresso pela tela do autoatendimento (PDF só imagem). */
+export function isBBImageText(text: string): boolean {
+  const t = stripAccents(text).toLowerCase();
+  return t.includes('banco do brasil') && t.includes('extrato conta corrente') && /saldo anterior/.test(t);
+}
+
+/**
+ * Recebe só o texto reconhecido da imagem. Cada linha traz data, agência, lote, histórico, documento, valor com C/D e,
+ * às vezes, o saldo. A leitura visual pode errar dígitos: só é aceita quando o saldo anterior, cada saldo impresso
+ * legível e o saldo final ("999 S A L D O") fecham com os lançamentos. Dados do titular são ignorados.
+ */
+export function parseBBImageText(text: string): BankParseResult {
+  if (!isBBImageText(text)) throw new Error('A imagem não foi reconhecida como um extrato do Banco do Brasil. Nada foi importado.');
+  const lines = text.replace(/\u00a0/g, ' ').split(/\r?\n/).map(l => l.replace(/\s+/g, ' ').trim()).filter(Boolean);
+  const r2 = (n: number) => Math.round(n * 100) / 100;
+  const fmt = (n: number) => `R$ ${n.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`;
+  const br = (d: string) => d.split('-').reverse().join('/');
+  const rowRe = /^(\d{2}\/\d{2}\/\d{4})\s+\d{4}\s+\d{5}\s+(.*)$/;
+  const txs: ParsedBankTx[] = [];
+  const divergencias: string[] = [];
+  let saldo: number | undefined, saldoFinal: number | undefined, saldoData: string | undefined, last: ParsedBankTx | null = null, conferidos = 0;
+  for (const line of lines) {
+    const m = line.match(rowRe);
+    if (!m) {
+      // Complemento na linha de baixo (quem pagou/recebeu), sem data/hora/documento.
+      if (last && saldoFinal === undefined && /[a-zÀ-ÿ]/i.test(line) && !/^cobran[cç]a referente/i.test(line)) {
+        const comp = line.replace(/^\d{2}\/\d{2}\s+\d{2}:\d{2}\s+/, '').replace(/^\d{6,}\s+/, '').trim();
+        if (comp) last.descricao += ` - ${comp}`;
+      }
+      last = null;
+      continue;
+    }
+    last = null;
+    const data = toIsoDate(m[1]);
+    if (!data) continue;
+    const amounts = [...m[2].matchAll(/(\d{1,3}(?:\.\d{3})*,\d{2})\s*([CD])(?![a-z])/g)].map(a => ({ v: parseBRNumber(a[1]), s: a[2], at: a.index! }));
+    const rest = stripAccents(m[2]).toLowerCase().replace(/[^a-z0-9 ]/g, '');
+    if (/saldo anterior/.test(rest)) {
+      if (!amounts.length) throw new Error('Não foi possível ler o saldo anterior deste extrato do Banco do Brasil. Nada foi importado.');
+      saldo = amounts[0].s === 'D' ? -amounts[0].v : amounts[0].v;
+      continue;
+    }
+    if (/^\W*999\s*s ?a ?l ?d ?o\b/.test(rest) || /999\s*saldo/.test(rest.replace(/ /g, ''))) {
+      if (amounts.length) { saldoFinal = amounts[0].s === 'D' ? -amounts[0].v : amounts[0].v; saldoData = data; }
+      continue;
+    }
+    if (saldo === undefined || !amounts.length) { divergencias.push(`${br(data)}: linha sem valor legível ("${m[2].slice(0, 60)}").`); continue; }
+    const [valor, impresso] = amounts;
+    const historico = m[2].slice(0, valor.at).replace(/^\W+/, '').replace(/^(\d{3})\]?\s*/, '$1 ').replace(/\bBB(?=[A-Z])/g, 'BB ')
+      .replace(/\s+[\d.]{4,}\s*$/, '').trim();
+    const tx: ParsedBankTx = { data, descricao: historico || 'Lançamento', valor: valor.v, tipo: valor.s === 'D' ? 'saida' : 'entrada' };
+    txs.push(tx); last = tx;
+    saldo = r2(saldo + (valor.s === 'D' ? -valor.v : valor.v));
+    if (impresso) {
+      const informado = impresso.s === 'D' ? -impresso.v : impresso.v;
+      if (Math.abs(informado - saldo) >= 0.01) divergencias.push(`${br(data)}: saldo impresso ${fmt(informado)} × calculado ${fmt(saldo)}.`);
+      else conferidos++;
+      saldo = informado;
+    }
+  }
+  if (saldo === undefined || saldoFinal === undefined || !saldoData) throw new Error('Não foi possível ler com segurança o saldo anterior e o saldo final deste PDF do Banco do Brasil. Nada foi importado.');
+  if (Math.abs(saldoFinal - saldo) >= 0.01) divergencias.push(`Saldo final impresso ${fmt(saldoFinal)} × calculado ${fmt(saldo)}.`);
+  const fundos = text.match(/BB\s*RENDE\s*F[AÁ]CIL\s+(\d{1,3}(?:\.\d{3})*,\d{2})\s*$/im)?.[1];
+  const total = fundos ? r2(saldoFinal + parseBRNumber(fundos)) : undefined;
+  const r = finish('pdf', txs, { banco: 'Banco do Brasil', avisos: [
+    'Este PDF do Banco do Brasil é uma imagem. A leitura visual exige conferência de todas as linhas antes da importação.',
+    `Saldos lidos em ${br(saldoData)}: em conta ${fmt(saldoFinal)}${total !== undefined ? ` · total com aplicação ${fmt(total)}` : ''}. ${divergencias.length ? '' : `Saldo anterior, ${conferidos} saldo(s) impresso(s) e saldo final conferem com os lançamentos.`}`.trim(),
+    ...divergencias,
+  ] });
+  return { ...r, saldoFinalInformado: saldoFinal, periodoFim: saldoData > todayBankDay() ? todayBankDay() : saldoData, bloqueiaImportacao: divergencias.length > 0, ...(total !== undefined ? { saldoComAplicacaoInformado: total } : {}) };
+}
+
 /** BB "Extrato de Conta Corrente" (Dia/Lote/Documento/Histórico/Valor) com sentido "(+)"/"(-)" após o valor. */
 export function isBBContaCorrentePdf(lines: string[]): boolean {
   const all = stripAccents(lines.join('\n'));
@@ -1352,7 +1429,10 @@ export async function parseBankFile(file: File): Promise<BankParseResult> {
     if (lines.join('').replace(/\s+/g, '').length < 40) {
       const recognized = await readPdfImageText(buffer);
       const plain = stripAccents(recognized).toLowerCase();
-      const result = plain.includes('caixa') && plain.includes('saldo dia') ? parseCaixaImageText(recognized) : parseItauImageText(recognized);
+      const result = plain.includes('caixa') && plain.includes('saldo dia') ? parseCaixaImageText(recognized)
+        : isBBImageText(recognized) ? parseBBImageText(recognized)
+        : plain.includes('itau') ? parseItauImageText(recognized)
+        : (() => { throw new Error('Este PDF é uma imagem (print ou impressão da tela) de um banco que a plataforma ainda não lê por imagem. Baixe o extrato pelo próprio banco em PDF, OFX ou planilha e envie de novo. Nada foi importado.'); })();
       // OCR pode trocar dígitos: não é campo confiável para provar outra conta. Segue o fluxo anterior
       // (inclusive o bloqueio quando a leitura não fecha com os saldos impressos), só com aviso.
       return { ...result, identity: undefined, avisos: [...result.avisos, 'Leitura por imagem (OCR): banco, agência e conta não foram conferidos pelo arquivo. Confira se escolheu a conta certa.'] };

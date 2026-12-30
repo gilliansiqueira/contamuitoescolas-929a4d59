@@ -1,4 +1,4 @@
-import { sicoobDescriptionUpdates } from '@/lib/bankStatements/sicoobDescription';
+import { sicoobDescriptionUpdates, isSicoobBank } from '@/lib/bankStatements/sicoobDescription';
 import { accountNumberIssue } from '@/lib/bankAccountNumber';
 import { fetchAllRows } from '@/lib/fetchAll';
 import { findSupersededScheduled } from '@/lib/bankStatements/scheduledReplacement';
@@ -57,7 +57,7 @@ export function BankAccountsImports({ schoolId, accounts, txs = [], onViewAuto }
     let n = 0;
     for (const u of updates) {
       const { data, error } = await db.from('bank_transactions').update({ descricao_editada: u.descricao }).eq('id', u.id).eq('school_id', school).eq('account_id', account).eq('descricao', u.original).is('descricao_editada', null).select('id');
-      if (error) throw new Error('Não foi possível completar todos os nomes. Nenhum valor foi alterado. Reenvie o PDF para tentar novamente.');
+      if (error) throw new Error('Não foi possível completar todos os nomes. Nenhum valor foi alterado. Reenvie o arquivo para tentar novamente.');
       n += data?.length ?? 0;
     }
     return n;
@@ -178,8 +178,9 @@ export function BankAccountsImports({ schoolId, accounts, txs = [], onViewAuto }
       const result = await parseBankFile(file);
       if (!generation.current.current(run)) return;
       const sicoobPdf = result.formato === 'pdf' && result.avisos.includes('Sicoob: detalhes dos favorecidos lidos do PDF.');
+      const sicoobNames = sicoobPdf || (result.formato === 'ofx' && isSicoobBank(result.banco));
       if (dup) {
-        if (sicoobPdf && window.confirm('Este PDF já foi importado. Completar os nomes dos favorecidos que ainda estão sem detalhe, sem alterar valores ou conciliações?')) {
+        if (sicoobNames && window.confirm('Este arquivo já foi importado. Completar os nomes dos favorecidos que ainda estão sem detalhe, sem alterar valores ou conciliações?')) {
           const n = await enrichSicoob(result, schoolId, accountId);
           toast.success(`${n} descrição(ões) completada(s); nenhum lançamento novo.`); invalidate();
         } else toast.error(`Este arquivo já foi importado nesta conta em ${fmtDateTime(dup.created_at)}.`);
@@ -454,7 +455,7 @@ export function BankAccountsImports({ schoolId, accounts, txs = [], onViewAuto }
         rows: novos.map(({ t, h, k }) => ({ data: t.data, descricao: t.descricao, valor: t.valor, tipo: t.tipo, bank_ref: t.bankRef ?? null, dedup_hash: h, movement_kind: k, is_forecast: !!t.futuro })),
         links: preview.linkRefs ?? [],
       });
-      if (preview.sicoobPdf) {
+      if (preview.sicoobPdf || (result.formato === 'ofx' && isSicoobBank(result.banco))) {
         try { const n = await enrichSicoob(result, preview.schoolId, preview.accountId); if (n) toast.info(`${n} nome(s) completado(s) em lançamentos já existentes`); }
         catch (e: any) { toast.warning(e.message); }
       }
