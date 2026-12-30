@@ -5,11 +5,12 @@ import type { FinancialEntry, School, TypeClassification, PaymentDelayRule, Excl
 import { fetchAllRows } from '@/lib/fetchAll';
 import { useEntityFilter, applyEntityFilterShared, scaleSharedRows } from '@/contexts/GlobalPeriodContext';
 import { applyCashflowOverlay, type CashflowOverlayRow } from '@/lib/bankCashflowOverlay';
+import { entityTransferRows, filterCashflowByEntity, isEntityView, type EntityTransferTx } from '@/lib/entityCashflow';
 import { syncWeekendAllowedSchools, setSchoolAllowsWeekend } from '@/lib/dateUtils';
 
 // Bump when the canonical fetch strategy changes so React Query does not keep
 // totals computed from old, non-deterministic paginated responses in memory.
-const DATA_FETCH_VERSION = 'bank-forecast-separation-v5';
+const DATA_FETCH_VERSION = 'bank-entity-filter-v6';
 
 // ─── Schools ────────────────────────────────────────
 export function useSchools() {
@@ -120,16 +121,38 @@ function mapEntry(e: any): FinancialEntry {
  * Fonte automática (Fluxo de Caixa bancário): só vale quando a configuração da
  * empresa está 'ativo'. Em qualquer outro status devolve as linhas intactas.
  */
-async function withCashflowSource(schoolId: string, entries: FinancialEntry[]): Promise<FinancialEntry[]> {
+async function withCashflowSource(schoolId: string, entries: FinancialEntry[], entityId?: string): Promise<FinancialEntry[]> {
   const db = supabase as any;
   const { data: cfg } = await db.from('school_data_sources')
     .select('status, dashboard_source, daily_flow_source, start_month').eq('school_id', schoolId).maybeSingle();
   if (!cfg || cfg.status !== 'ativo' || cfg.dashboard_source !== 'fluxo_caixa') return entries;
-  const [rows, forecasts] = await Promise.all([fetchAllRows<CashflowOverlayRow & { bank_transaction_id: string; model_item_id: string | null }>('bank_cashflow_entries', q => q.eq('school_id', schoolId).order('data'),
-    1000, 'id, bank_transaction_id, data, descricao, valor, tipo, tipo_nome, model_item_id'),
+  const [allRows, forecasts] = await Promise.all([fetchAllRows<CashflowOverlayRow & { bank_transaction_id: string; model_item_id: string | null; account_id: string | null }>('bank_cashflow_entries', q => q.eq('school_id', schoolId).order('data'),
+    1000, 'id, bank_transaction_id, data, descricao, valor, tipo, tipo_nome, model_item_id, account_id'),
     fetchAllRows<{ id: string }>('bank_transactions', q => q.eq('school_id', schoolId).eq('is_forecast', true), 1000, 'id'),
   ]);
   const forecastIds = new Set(forecasts.map(row => row.id));
+  // Filtro de CNPJ: o extrato segue a conta bancária de cada CNPJ; transferências entre CNPJs entram só no Caixa.
+  let rows = allRows;
+  if (isEntityView(entityId)) {
+    const start = `${cfg.start_month}-01`;
+    const [{ data: accs }, { data: rateRows }, transfers] = await Promise.all([
+      db.from('bank_accounts').select('id, holder_entity_id').eq('school_id', schoolId),
+      entityId === 'none' ? Promise.resolve({ data: [] }) : db.from('entity_allocation_rates').select('month, pct').eq('school_id', schoolId).eq('entity_id', entityId),
+      fetchAllRows<EntityTransferTx>('bank_transactions', q => q.eq('school_id', schoolId).is('manual_pair_id', null).not('transfer_pair_id', 'is', null).gte('data', start).order('data').order('id'),
+        1000, 'id, account_id, data, descricao, valor, tipo, transfer_pair_id'),
+    ]);
+    const accountEntity = new Map<string, string | null>(((accs ?? []) as any[]).map(a => [a.id, a.holder_entity_id ?? null]));
+    const rates = new Map<string, number>(((rateRows ?? []) as any[]).map(r => [r.month, Number(r.pct)]));
+    const existing = new Set(allRows.map(r => r.bank_transaction_id));
+    rows = [
+      ...filterCashflowByEntity(allRows, entityId, accountEntity, rates),
+      // Só transferências que o Fluxo de Caixa não gerou como lançamento (as pareadas ficam de fora dele).
+      ...entityTransferRows(transfers.filter(t => !existing.has(t.id)), entityId, accountEntity, rates).map(t => ({
+        id: `transf-${t.id}`, bank_transaction_id: t.id, data: t.data, descricao: `Transferência entre CNPJs: ${t.descricao}`,
+        valor: Math.abs(Number(t.valor)), tipo: t.tipo, tipo_nome: 'Operação', model_item_id: null, account_id: t.account_id,
+      })),
+    ];
+  }
   // Nome do item do modelo das operações (Antecipação, Pró-Labore...) para rotular os cards.
   const itemIds = [...new Set(rows.filter(r => r.tipo_nome === 'Operação' && r.model_item_id).map(r => r.model_item_id as string))];
   const itemName = new Map<string, string>();
@@ -157,7 +180,7 @@ export function useEntries(schoolId: string) {
         applyEntityFilterShared(q.eq('school_id', schoolId), entityId).order('data'),
         1000, ENTRY_COLS, signal,
       );
-      return withCashflowSource(schoolId, (await scaleSharedRows(data, entityId, schoolId)).map(mapEntry));
+      return withCashflowSource(schoolId, (await scaleSharedRows(data, entityId, schoolId)).map(mapEntry), entityId);
     },
     enabled: !!schoolId,
   });
@@ -191,7 +214,7 @@ export function useEntriesFromBaseDate(schoolId: string, baseDate?: string) {
         if (baseDate) qq = qq.gte('data', baseDate);
         return qq.order('data');
       }, 1000, ENTRY_COLS, signal);
-      return withCashflowSource(schoolId, (await scaleSharedRows(data, entityId, schoolId)).map(mapEntry));
+      return withCashflowSource(schoolId, (await scaleSharedRows(data, entityId, schoolId)).map(mapEntry), entityId);
     },
     enabled: !!schoolId,
   });
