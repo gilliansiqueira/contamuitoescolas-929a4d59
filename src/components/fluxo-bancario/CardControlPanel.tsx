@@ -12,6 +12,7 @@ import {
   CARD_STATUS_LABEL, OLD_PENDING_DAYS, dedupeOmni, dedupeStone, lastFour, matchCards, omniTitleFromRow, schoolListRows,
   type CardMatch, type CardStatus, type StoneCard,
 } from '@/lib/cardOmniMatch';
+import { buildCardSheetFromObjects } from '@/lib/cardSheetExport';
 import { fmtBRL, fmtDate, todayIso } from './shared';
 
 const db = supabase as any;
@@ -121,8 +122,7 @@ function CardControlInner({ schoolId }: { schoolId: string }) {
     if (!result) return;
     const list = schoolListRows(result.matches, today);
     if (!list.length) return;
-    const ws = XLSX.utils.json_to_sheet(list);
-    const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Cartões');
+    const wb = buildCardSheetFromObjects(list, 'Cartões');
     XLSX.writeFile(wb, `cartoes_nao_encontrados_${today}.xlsx`);
   };
 

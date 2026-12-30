@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
-import { Check, Undo2, Tag } from 'lucide-react';
+import { Check, Undo2, Tag, Copy } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
@@ -86,11 +86,15 @@ function CardsTable({ cards, reasonName, sel, setSel, busy, onBaixar, onJustific
   onBaixar?: (id: string) => void; onJustificar?: (id: string) => void; onReabrir?: (id: string) => void;
 }) {
   const toggle = (id: string) => { if (!sel || !setSel) return; const n = new Set(sel); n.has(id) ? n.delete(id) : n.add(id); setSel(n); };
+  const copyId = async (id: string) => {
+    try { await navigator.clipboard.writeText(id); toast.success('Stone ID copiado'); }
+    catch { toast.error('Não foi possível copiar o Stone ID'); }
+  };
   return (
     <div className="max-h-80 overflow-auto rounded-md border border-border bg-card">
       <table className="w-full text-xs">
         <thead className="bg-muted text-left text-muted-foreground"><tr>
-          {setSel && <th className="w-8 p-1.5" />}<th className="p-1.5">Venda</th><th className="p-1.5">Bandeira</th><th className="p-1.5">Produto</th><th className="p-1.5">Parcela</th><th className="p-1.5">Tipo</th>
+          {setSel && <th className="w-8 p-1.5" />}<th className="p-1.5">Venda</th><th className="p-1.5">Stone ID</th><th className="p-1.5">Bandeira</th><th className="p-1.5">Produto</th><th className="p-1.5">Parcela</th><th className="p-1.5">Tipo</th>
           <th className="p-1.5 text-right">Bruto</th><th className="p-1.5 text-right">Líquido</th><th className="p-1.5">Situação</th>{onBaixar && <th className="p-1.5" />}
         </tr></thead>
         <tbody>{cards.map(c => {
@@ -98,7 +102,11 @@ function CardsTable({ cards, reasonName, sel, setSel, busy, onBaixar, onJustific
           return (
             <tr key={c.id} className={`border-t border-border ${!c.precisa_baixa ? 'text-muted-foreground' : ''}`}>
               {setSel && <td className="p-1.5">{c.precisa_baixa && !done && <Checkbox checked={sel?.has(c.id)} onCheckedChange={() => toggle(c.id)} aria-label="Selecionar cartão" />}</td>}
-              <td className="p-1.5 whitespace-nowrap">{fmtDate(c.data_venda)}</td><td className="p-1.5">{c.bandeira ?? '—'}</td><td className="p-1.5">{c.forma ?? '—'}</td><td className="p-1.5">{c.parcela ?? '—'}</td>
+              <td className="p-1.5 whitespace-nowrap">{fmtDate(c.data_venda)}</td>
+              <td className="p-1.5 whitespace-nowrap font-mono">
+                {c.nsu ? <span className="inline-flex items-center gap-1">{c.nsu}<button type="button" onClick={() => copyId(c.nsu!)} title="Copiar Stone ID" aria-label="Copiar Stone ID" className="text-muted-foreground hover:text-foreground"><Copy className="h-3 w-3" /></button></span> : '—'}
+              </td>
+              <td className="p-1.5">{c.bandeira ?? '—'}</td><td className="p-1.5">{c.forma ?? '—'}</td><td className="p-1.5">{c.parcela ?? '—'}</td>
               <td className="p-1.5">{c.categoria ?? 'Venda'}</td>
               <td className="p-1.5 text-right tabular-nums">{c.bruto == null ? '—' : fmtBRL(c.bruto)}</td>
               <td className="p-1.5 text-right font-medium tabular-nums">{c.liquido == null ? '—' : fmtBRL(c.liquido)}</td>

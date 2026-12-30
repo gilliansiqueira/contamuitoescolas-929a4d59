@@ -9394,6 +9394,7 @@ export type Database = {
           id: string
           liquido: number
           note: string
+          nsu: string
           parcela: string
           precisa_baixa: boolean
           reason_id: string

@@ -9,7 +9,8 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
-import { CARD_FIELDS, detectHeader, parseCsvText, decodeCsvBytes, parseCardSheet, suspectLines, incoherentLines, isIdHeader, type ColumnMap, type CardSheetResult } from '@/lib/cardSheetParse';
+import { CARD_FIELDS, detectHeader, parseCsvText, decodeCsvBytes, parseCardSheet, suspectLines, incoherentLines, type ColumnMap, type CardSheetResult } from '@/lib/cardSheetParse';
+import { buildCardSheetWorkbook } from '@/lib/cardSheetExport';
 import { fmtBRL, fmtDate } from './shared';
 import { useCardCoverage } from '@/hooks/useCardCoverage';
 import { CARD_RECON_START } from '@/lib/cardDeposit';
@@ -199,13 +200,7 @@ function Section({ schoolId, kind, title, icon: Icon, hint }: { schoolId: string
     }
     if (!all.length) { toast.error('Nenhuma linha neste envio.'); return; }
     const cols = Object.keys(all[0].raw ?? {});
-    const aoa = [cols, ...all.map(r => cols.map(c => r.raw?.[c] ?? ''))];
-    const ws = XLSX.utils.aoa_to_sheet(aoa);
-    cols.forEach((c, k) => { if (!isIdHeader(c)) return; for (let r = 1; r < aoa.length; r++) {
-      const ref = XLSX.utils.encode_cell({ r, c: k }); const v = aoa[r][k];
-      if (v !== '' && v != null) ws[ref] = { t: 's', v: typeof v === 'number' && Number.isInteger(v) ? BigInt(v).toString() : String(v) };
-    } });
-    const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Planilha');
+    const wb = buildCardSheetWorkbook(cols, all.map(r => cols.map(c => r.raw?.[c] ?? '')), 'Planilha');
     XLSX.writeFile(wb, String(i.source_file || 'cartoes').replace(/\.[^.]+$/, '') + '.xlsx');
   };
   return (

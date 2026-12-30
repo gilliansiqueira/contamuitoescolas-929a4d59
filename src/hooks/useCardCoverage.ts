@@ -6,7 +6,7 @@ const db = supabase as any;
 
 export interface GroupCard {
   id: string; data_venda: string | null; data_pagamento: string | null; bandeira: string | null; forma: string | null; parcela: string | null;
-  categoria: string | null; situacao: string | null; terminal: string | null; bruto: number | null; liquido: number | null;
+  nsu: string | null; categoria: string | null; situacao: string | null; terminal: string | null; bruto: number | null; liquido: number | null;
   precisa_baixa: boolean; status: 'aberto' | 'baixado' | 'justificado'; reason_id: string | null; note: string | null;
   settled_by_email: string | null; settled_at: string | null;
 }
