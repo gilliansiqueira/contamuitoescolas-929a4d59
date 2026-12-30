@@ -234,9 +234,15 @@ export function includeEntryForMonth(
     // com movimento (corte). Depois do corte, voltamos a usar a projeção —
     // assim nunca há soma duplicada no mesmo dia e o saldo final do mês já
     // reflete "realizado até X + previsão até o fim do mês".
+    const cutoff = opts.fluxoCutoff;
+    // Previsão gravada na própria planilha de fluxo (origem 'fluxo' + projetado):
+    // até o corte do realizado vale só o realizado, senão ela soma em cima do
+    // extrato e é herdada como saldo inicial do mês seguinte.
+    if (entry.origem === 'fluxo' && entry.tipoRegistro === 'projetado') {
+      return !cutoff || entry.dataProjetada > cutoff || entry.dataProjetada === todayStr;
+    }
     if (entry.origem === 'fluxo') return true;
     if (entry.origem === 'manual') return true;
-    const cutoff = opts.fluxoCutoff;
     if (!cutoff) return false;
     if (entry.dataProjetada === todayStr) return true;
     // Débitos/créditos futuros do extrato só substituem previsões do MESMO

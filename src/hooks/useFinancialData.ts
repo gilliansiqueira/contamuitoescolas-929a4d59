@@ -10,7 +10,7 @@ import { syncWeekendAllowedSchools, setSchoolAllowsWeekend } from '@/lib/dateUti
 
 // Bump when the canonical fetch strategy changes so React Query does not keep
 // totals computed from old, non-deterministic paginated responses in memory.
-const DATA_FETCH_VERSION = 'bank-entity-filter-v6';
+const DATA_FETCH_VERSION = 'fluxo-forecast-cutoff-v7';
 
 // ─── Schools ────────────────────────────────────────
 export function useSchools() {

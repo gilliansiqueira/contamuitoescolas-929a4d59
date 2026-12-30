@@ -228,3 +228,44 @@ describe('débito futuro do extrato × previsões', () => {
     expect(mv.saldoMovimento).toBeCloseTo(-100 - 2125 + 14427.49, 2);
   });
 });
+
+describe('previsão da planilha de fluxo × realizado do extrato', () => {
+  const cls: TypeClassification[] = [
+    { id: 'r', school_id: schoolId, tipoValor: 'Receita', classificacao: 'receita', entraNoResultado: true, impactaCaixa: true, operacaoSinal: 'somar', label: 'Receita' } as any,
+    { id: 'd', school_id: schoolId, tipoValor: 'Despesa', classificacao: 'despesa', entraNoResultado: true, impactaCaixa: true, operacaoSinal: 'subtrair', label: 'Despesa' } as any,
+  ];
+  const prev = (data: string, valor: number) => e({ data, valor, tipo: 'entrada', origem: 'fluxo', tipoOriginal: 'Receita', tipoRegistro: 'projetado' });
+  const real = (data: string, valor: number, tipo: 'entrada' | 'saida') => e({ data, valor, tipo, origem: 'fluxo', tipoOriginal: tipo === 'entrada' ? 'Receita' : 'Despesa' });
+
+  it('mês encerrado: previsão da planilha não soma no saldo herdado por dezembro (Quintal Ecoturismo)', () => {
+    const ctx = emptyCtx({
+      todayStr: '2026-12-30', classifications: cls,
+      cashflowAnchor: { month: '2026-11', saldo: 23072.97 },
+      entries: [
+        real('2026-11-10', 48110.65, 'entrada'),
+        real('2026-11-27', 64220.11, 'saida'),
+        prev('2026-11-03', 13730.37),
+        prev('2026-11-30', 69.09),
+      ],
+    });
+    expect(computeSaldoFinal('2026-11', ctx)).toBeCloseTo(6963.51, 2);
+    expect(computeSaldoInicial('2026-12', ctx)).toBeCloseTo(6963.51, 2);
+  });
+
+  it('mês em andamento: previsão até o corte sai; depois do corte e a de hoje ficam', () => {
+    const ctx = emptyCtx({
+      todayStr: '2026-12-30', classifications: cls,
+      entries: [
+        real('2026-12-29', 1000, 'entrada'),
+        prev('2026-12-10', 500),
+        prev('2026-12-31', 300),
+      ],
+    });
+    expect(buildMonthMovement('2026-12', ctx).saldoMovimento).toBeCloseTo(1300, 2);
+  });
+
+  it('mês futuro só com previsão da planilha continua contando', () => {
+    const ctx = emptyCtx({ todayStr: '2026-12-30', classifications: cls, entries: [prev('2027-01-10', 800)] });
+    expect(buildMonthMovement('2027-01', ctx).saldoMovimento).toBeCloseTo(800, 2);
+  });
+});
