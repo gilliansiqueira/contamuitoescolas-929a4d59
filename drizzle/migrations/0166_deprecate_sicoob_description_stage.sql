@@ -1,0 +1,1 @@
+COMMENT ON TABLE public.sicoob_description_backfill_stage IS 'DEPRECATED: one-off Praia da Costa Sicoob description backfill completed 2026-12-30; no app reads or writes; retained empty and inaccessible to app users.';

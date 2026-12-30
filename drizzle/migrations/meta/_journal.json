@@ -1156,6 +1156,20 @@
       "when": 1798654472259,
       "tag": "0164_card_group_cards_include_nsu",
       "breakpoints": true
+    },
+    {
+      "idx": 165,
+      "version": "7",
+      "when": 1798655536686,
+      "tag": "0165_sicoob_description_backfill_stage",
+      "breakpoints": true
+    },
+    {
+      "idx": 166,
+      "version": "7",
+      "when": 1798655932749,
+      "tag": "0166_deprecate_sicoob_description_stage",
+      "breakpoints": true
     }
   ]
 }

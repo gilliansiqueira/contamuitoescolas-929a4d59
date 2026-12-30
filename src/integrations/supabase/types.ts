@@ -8258,6 +8258,28 @@ export type Database = {
           },
         ]
       }
+      sicoob_description_backfill_stage: {
+        Row: {
+          data: string
+          descricao: string
+          tipo: string
+          valor: number
+        }
+        ComputedFields: never
+        Insert: {
+          data: string
+          descricao: string
+          tipo: string
+          valor: number
+        }
+        Update: {
+          data?: string
+          descricao?: string
+          tipo?: string
+          valor?: number
+        }
+        Relationships: []
+      }
       simulation_adjustments: {
         Row: {
           created_at: string

@@ -1,3 +1,4 @@
+import { sicoobDescriptionUpdates } from '@/lib/bankStatements/sicoobDescription';
 import { accountNumberIssue } from '@/lib/bankAccountNumber';
 import { fetchAllRows } from '@/lib/fetchAll';
 import { findSupersededScheduled } from '@/lib/bankStatements/scheduledReplacement';
@@ -37,6 +38,7 @@ interface Preview {
   schoolId: string; accountId: string; generation: number; file: File; hash: string; result: BankParseResult; hashes: string[]; existing: Set<string>; kinds: MovementKind[]; fileCharges?: { data: string; valor: number }[]; linkRefs?: { id: string; bankRef: string; replace?: boolean; expectedBankRef?: string }[]; saldoAplicado: string; saldoCalc?: number;
   /** Outra conta da empresa que já tem todas as linhas deste arquivo (provável envio na conta errada). */
   otherAccount?: string;
+  sicoobPdf?: boolean;
 }
 
 const lastDayPrevMonth = (() => { const d = new Date(); const x = new Date(d.getFullYear(), d.getMonth(), 0); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; })();
@@ -48,6 +50,18 @@ export function BankAccountsImports({ schoolId, accounts, txs = [], onViewAuto }
   const { user, isSuperAdmin } = useAuth();
   const { data: imports = [] } = useBankImports(schoolId);
   const invalidate = useInvalidateBank(schoolId);
+  const enrichSicoob = async (result: BankParseResult, school: string, account: string) => {
+    if (!result.periodoInicio || !result.periodoFim) return 0;
+    const stored = await fetchAllRows<any>('bank_transactions', q => q.eq('school_id', school).eq('account_id', account).gte('data', result.periodoInicio).lte('data', result.periodoFim), 1000, 'id,data,tipo,valor,descricao,descricao_editada');
+    const updates = sicoobDescriptionUpdates(result.transactions, stored);
+    let n = 0;
+    for (const u of updates) {
+      const { data, error } = await db.from('bank_transactions').update({ descricao_editada: u.descricao }).eq('id', u.id).eq('school_id', school).eq('account_id', account).eq('descricao', u.original).is('descricao_editada', null).select('id');
+      if (error) throw new Error('Não foi possível completar todos os nomes. Nenhum valor foi alterado. Reenvie o PDF para tentar novamente.');
+      n += data?.length ?? 0;
+    }
+    return n;
+  };
   const [form, setForm] = useState<typeof emptyForm | null>(null);
   const [accountId, setAccountId] = useState('');
   const [preview, setPreview] = useState<Preview | null>(null);
@@ -161,8 +175,16 @@ export function BankAccountsImports({ schoolId, accounts, txs = [], onViewAuto }
       }
       const hash = await fileHash(file);
       const { data: dup } = await db.from('bank_statement_imports').select('id, created_at').eq('account_id', accountId).eq('file_hash', hash).maybeSingle();
-      if (dup) { toast.error(`Este arquivo já foi importado nesta conta em ${fmtDateTime(dup.created_at)}.`); return; }
       const result = await parseBankFile(file);
+      if (!generation.current.current(run)) return;
+      const sicoobPdf = result.formato === 'pdf' && result.avisos.includes('Sicoob: detalhes dos favorecidos lidos do PDF.');
+      if (dup) {
+        if (sicoobPdf && window.confirm('Este PDF já foi importado. Completar os nomes dos favorecidos que ainda estão sem detalhe, sem alterar valores ou conciliações?')) {
+          const n = await enrichSicoob(result, schoolId, accountId);
+          toast.success(`${n} descrição(ões) completada(s); nenhum lançamento novo.`); invalidate();
+        } else toast.error(`Este arquivo já foi importado nesta conta em ${fmtDateTime(dup.created_at)}.`);
+        return;
+      }
       const selected = accounts.find(a => a.id === accountId);
       if (!selected) throw new Error('Conta não vinculada à empresa selecionada.');
       // Só bloqueia divergência comprovada no cabeçalho; falta de identificação vira aviso simples.
@@ -204,7 +226,7 @@ export function BankAccountsImports({ schoolId, accounts, txs = [], onViewAuto }
       // com mesma data, valor e sentido — contando ocorrências, para não descartar lançamentos iguais legítimos.
       // Demais formatos sem identificador: a linha antiga pode ter outra "impressão digital" (leitura/encoding
       // diferente do mesmo extrato). Mesmo dia + sentido + valor + texto equivalente = já existe, uma por vez.
-      if (result.formato !== 'pdf') {
+      if (result.formato !== 'pdf' || sicoobPdf) {
         const efet = result.transactions.map((t, i) => ({ t, i })).filter(x => !x.t.futuro && !x.t.bankRef && !existing.has(hashes[x.i]));
         if (efet.length) {
           const datas = efet.map(x => x.t.data).sort();
@@ -218,7 +240,7 @@ export function BankAccountsImports({ schoolId, accounts, txs = [], onViewAuto }
           });
         }
       }
-      if (result.formato === 'pdf') {
+      if (result.formato === 'pdf' && !sicoobPdf) {
         const efet = result.transactions.map((t, i) => ({ t, i })).filter(x => !x.t.futuro && !x.t.bankRef && !existing.has(hashes[x.i]));
         if (efet.length) {
           const datas = efet.map(x => x.t.data).sort();
@@ -399,7 +421,7 @@ export function BankAccountsImports({ schoolId, accounts, txs = [], onViewAuto }
         result.avisos = [...(result.avisos ?? []), 'Este OFX não traz saldo aplicado. Para registrar o aplicado, envie também o PDF do extrato ou informe o saldo pela opção autorizada no histórico.'];
       }
       if (!generation.current.current(run) || destination.current.schoolId !== schoolId || destination.current.accountId !== accountId) return;
-      setPreview({ schoolId, accountId, generation: run, file, hash, result, hashes, existing, kinds, linkRefs, saldoAplicado: '', saldoCalc, fileCharges, otherAccount });
+      setPreview({ schoolId, accountId, generation: run, file, hash, result, hashes, existing, kinds, linkRefs, saldoAplicado: '', saldoCalc, fileCharges, otherAccount, sicoobPdf });
     } catch (e: any) {
       toast.error(e.message ?? 'Erro ao ler o arquivo');
     } finally { if (generation.current.current(run)) setBusy(false); }
@@ -432,6 +454,10 @@ export function BankAccountsImports({ schoolId, accounts, txs = [], onViewAuto }
         rows: novos.map(({ t, h, k }) => ({ data: t.data, descricao: t.descricao, valor: t.valor, tipo: t.tipo, bank_ref: t.bankRef ?? null, dedup_hash: h, movement_kind: k, is_forecast: !!t.futuro })),
         links: preview.linkRefs ?? [],
       });
+      if (preview.sicoobPdf) {
+        try { const n = await enrichSicoob(result, preview.schoolId, preview.accountId); if (n) toast.info(`${n} nome(s) completado(s) em lançamentos já existentes`); }
+        catch (e: any) { toast.warning(e.message); }
+      }
       if (imp?.ignoredBeforeStart) toast.info(`${imp.ignoredBeforeStart} lançamento(s) anteriores ao início do acompanhamento foram ignorados`, { duration: 10000 });
       if (imp?.replacedScheduled) toast.info(`${imp.replacedScheduled} lançamento(s) agendado(s) substituído(s) pelo valor definitivo do banco`, { duration: 10000 });
       if (imp?.replacedCharges) toast.info(`${imp.replacedCharges} cobrança(s) provisória(s) do Banco do Brasil substituída(s) pelo valor definitivo`, { duration: 10000 });

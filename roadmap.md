@@ -67,3 +67,8 @@
 
 - [x] Lista de empresas que receberam extrato hoje (30/12), por conta, mais vendas/cartões — pedido da Bruna
 - [ ] Clínica Aniella: as duas contas da Caixa estão cadastradas com o mesmo número (00376 / 000578496671-1); aguarda a Bruna informar o número certo de cada uma. Falta também um extrato da CEF Aniella com saldo (OFX/PDF) para confirmar R$ 71,02 em 21/12.
+
+## Sicoob — nomes dos favorecidos
+- [x] Leitura do complemento e reenvio sem duplicar nem sobrescrever edição da equipe
+- [x] Completar dezembro da Praia da Costa a partir do PDF autorizado: 66 nomes, 69 lançamentos e valores preservados
+- [x] Conferir leitura real, saldo e tela com conta temporária: Roberto Santoro em 30/12, R$ 7.000,00; 702 testes passaram

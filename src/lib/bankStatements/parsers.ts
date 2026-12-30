@@ -1,3 +1,4 @@
+import { isSicoobText, sicoobComplement, sameSicoobDescription } from './sicoobDescription';
 import { openPdfDocument } from '@/lib/pdfPassword';
 /**
  * Leitores de extratos bancários originais (OFX, CSV, Excel, PDF).
@@ -553,6 +554,8 @@ export function parsePdfLines(lines: string[]): BankParseResult {
   // Só o PDF do Banco do Brasil é usado apenas para futuros/saldos (os efetivados vêm do OFX).
   // Sicredi: saldos vêm no rodapé ("Saldo Atual", "Saldo bloqueado", "Saldo de investimentos com resgate automático").
   const isSicredi = /saldo de investimentos com resgate autom/i.test(all);
+  const isSicoob = isSicoobText(all);
+  let sicoobLast: ParsedBankTx | null = null;
   let sicData: string | undefined; let sicBloq: number | undefined; let sicRetido: number | undefined;
   const isBB = /banco do brasil|bb\.com\.br|bb rende facil|invest\.?\s*resgate\s*autom|s a l d o|total diario/i.test(all);
   // Ano de referência para bancos que imprimem a data sem ano (ex.: Sicoob "01/09").
@@ -574,6 +577,7 @@ export function parsePdfLines(lines: string[]): BankParseResult {
   for (const raw of lines) {
     const line = raw.replace(/\s+/g, ' ').trim();
     const plain = stripAccents(line);
+    if (isSicoob && /^(resumo|saldo|sicoob|sistema de cooperativas|plataforma de servicos|coop\.|conta:|periodo:|historico de movimentacao|data historico|lancamentos futuros)\b/i.test(plain)) sicoobLast = null;
     if (isBB && !line) continue;
     if (isBB && bbUltimo && line && !/^\d{2}\/\d{2}\/\d{4}\s/.test(line)) {
       const comp = line.replace(/^\d{2}\/\d{2}\s+\d{2}:\d{2}\s+/, '').replace(/^[\d.\/-]{8,}\s+/, '').replace(/^\d{3}\s+\d{4}\s+\d{11,14}\s+/, '').trim();
@@ -611,7 +615,14 @@ export function parsePdfLines(lines: string[]): BankParseResult {
     }
     if (!isBB && /^-?\d{1,3}(?:\.\d{3})*,\d{2}\s?[DC*]?$/i.test(line)) { pendVal = line; continue; }
     const dm = line.match(/^(\d{2}\/\d{2}(?:\/\d{2,4})?)\s+(.*)$/);
-    if (!dm) continue;
+    if (!dm) {
+      if (isSicoob && sicoobLast) {
+        const comp = sicoobComplement(line);
+        if (comp && sicoobLast.descricao.length + comp.length < 400) sicoobLast.descricao += ` - ${comp}`;
+      }
+      continue;
+    }
+    sicoobLast = null;
     const pv = pendVal; pendVal = undefined; semMarcador = null; saldoPend = null;
     const pvSemMarca = !!pv && !/[DC*]$/i.test(pv.trim());
     const data = toIsoDate(dm[1].length === 5 ? `${dm[1]}/${anoRef}` : dm[1]);
@@ -650,6 +661,7 @@ export function parsePdfLines(lines: string[]): BankParseResult {
     const tx: ParsedBankTx = { data, descricao, valor: Math.abs(v), tipo };
     if (inFuturos) futuros.push({ ...tx, futuro: true }); else { txs.push(tx); if (isBB) bbUltimo = tx; }
     if (!temMarcador && !isBB) semMarcador = inFuturos ? futuros[futuros.length - 1] : tx;
+    if (isSicoob) sicoobLast = inFuturos ? futuros[futuros.length - 1] : tx;
   }
   // Sicredi: depósito de cheque cujo valor está em "Saldo bloqueado" ainda não conta no saldo.
   if (isSicredi && sicBloq && sicBloq > 0) {
@@ -697,6 +709,7 @@ export function parsePdfLines(lines: string[]): BankParseResult {
     ...avisoSaldo,
     ...avisoFecha,
     ...avisoBloqueados(bloqN, bloqT),
+    ...(isSicoob ? ['Sicoob: detalhes dos favorecidos lidos do PDF.'] : []),
     ...(sicRetido ? [`Cheque bloqueado de R$ ${fmt(sicRetido)}: o lançamento entra normalmente e o valor aparece como "bloqueado" até a liberação (em conta ${fmt(saldoConta!)}).`] : []),
     'Leitura de PDF é aproximada: confira cada linha, os totais e o sentido (entrada/saída) antes de importar.',
     ...(futuros.length ? [`${futuros.length} lançamento(s) futuro(s) entram como "Previsto — aguardando extrato" e são trocados pelo real quando ele chegar.`] : []),
@@ -1458,6 +1471,8 @@ const sameGenericBankOperation = (generic: string, detailed: string): boolean =>
 };
 
 export function sameBankEntryText(a: string, b: string): boolean {
+  const sicoob = sameSicoobDescription(a, b);
+  if (sicoob !== undefined) return sicoob;
   if (sameCounterpartyTokens(a, b)) return true;
   // Sem texto para comparar: com dia, sentido e valor iguais (garantidos por quem chama), é o mesmo lançamento.
   if (isDocNumberOnly(a) || isDocNumberOnly(b)) return true;

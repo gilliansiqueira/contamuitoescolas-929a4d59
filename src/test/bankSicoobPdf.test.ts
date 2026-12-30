@@ -50,3 +50,36 @@ itPira('Sicoob Go Company 29/10: saldo com D na linha de baixo é negativo', () 
   expectPira(r.transactions.filter(t => !t.futuro)).toHaveLength(5);
   expectPira(r.avisos?.some(a => a.includes('não fecha'))).toBeFalsy();
 });
+
+import praiaLines from './fixtures/sicoobPraiaDez.json';
+import { sameBankEntryText } from '@/lib/bankStatements/parsers';
+import { sicoobDescriptionUpdates } from '@/lib/bankStatements/sicoobDescription';
+it('Sicoob Praia: preserva 69 linhas, saldo e nomes, excluindo documento e resumo', () => {
+  const r = parsePdfLines(praiaLines);
+  expect(r.transactions).toHaveLength(69);
+  expect(r.saldoFinalInformado).toBe(18443.15);
+  expect(Math.round((17548.54 + r.transactions.reduce((s,t)=>s+(t.tipo==='entrada'?t.valor:-t.valor),0))*100)/100).toBe(18443.15);
+  expect(r.transactions.find(t => t.data==='2026-12-30' && t.valor===7000)?.descricao).toBe('PIX EMIT.OUTRA IF - Roberto Santoro');
+  expect(r.transactions.find(t => t.data==='2026-12-30' && t.valor===1750)?.descricao).toBe('DÉB.TIT.COMPE.EFETI - Conta muito');
+  expect(r.transactions.find(t => t.data==='2026-12-30' && t.valor===390.5)?.descricao).toBe('CR CMP MSTD - Stone Pagament_Cred._Mastercard');
+  expect(r.transactions.every(t => !/DOC\.:|\*\*\*|SALDO EM CONTA|RESUMO/.test(t.descricao))).toBe(true);
+});
+it('reconhece o texto antigo sem misturar pessoas diferentes no mesmo PIX',()=>{
+  expect(sameBankEntryText('PIX EMIT.OUTRA IF','PIX EMIT.OUTRA IF - Roberto Santoro')).toBe(true);
+  expect(sameBankEntryText('PIX EMIT.OUTRA IF - Roberto Santoro','PIX EMIT.OUTRA IF - Maria Silva')).toBe(false);
+  expect(sameBankEntryText('CR CMP MSTD - Stone Mastercard','CR CMP MSTD - Outra adquirente')).toBe(false);
+});
+it('completa somente correspondência única e nunca substitui edição manual',()=>{
+  const t={data:'2026-12-30',tipo:'saida',valor:7000,descricao:'PIX EMIT.OUTRA IF - Roberto Santoro'};
+  const old={...t,id:'1',descricao:'PIX EMIT.OUTRA IF',descricao_editada:null};
+  expect(sicoobDescriptionUpdates([t],[old])).toEqual([{id:'1',original:old.descricao,descricao:t.descricao}]);
+  expect(sicoobDescriptionUpdates([t],[{...old,descricao_editada:'Sócio'}])).toEqual([]);
+  expect(sicoobDescriptionUpdates([t],[old,{...old,id:'2'}])).toEqual([]);
+  expect(sicoobDescriptionUpdates([t,{...t,descricao:'PIX EMIT.OUTRA IF - Maria Silva'}],[old])).toEqual([]);
+  expect(sicoobDescriptionUpdates([t],[{...old,descricao:t.descricao}])).toEqual([]);
+});
+it('não leva o nome para o próximo lançamento nem muda outro banco',()=>{
+  const lines=['SICOOB 30/12/2026','30/12 PIX EMIT.OUTRA IF 7.000,00D','Pix enviado','Roberto Santoro','DOC.: Pix','30/12 DEB PACOTE SERVIÇOS 69,85D','30/12 SALDO DO DIA 100,00C','RESUMO','Texto do rodapé'];
+  expect(parsePdfLines(lines).transactions.map(t=>t.descricao)).toEqual(['PIX EMIT.OUTRA IF - Roberto Santoro','DEB PACOTE SERVIÇOS']);
+  expect(parsePdfLines(lines.map(l=>l.replace('SICOOB','OUTRO BANCO'))).transactions[0].descricao).toBe('PIX EMIT.OUTRA IF');
+});
