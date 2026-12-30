@@ -61,3 +61,5 @@
 
 ## Agendamentos do extrato contados em dobro (Manaus Laranjeiras)
 - [x] Extrato com data futura tratado como previsão (Fluxo Diário e avisos do Dashboard); conferido na tela em Manaus Laranjeiras (fechamento R$ 9.179,84) e Manaus Centro; Cuiabá sem mudança (já marcado como futuro); Floripa Santa Mônica e Palmital não abertos na tela
+- [ ] Quintal de Casa: com o filtro de CNPJ ligado, o realizado do extrato (nov/2026 em diante) entra inteiro, sem separar Expedições/Ecoturismo; contas bancárias sem CNPJ vinculado (`holder_entity_id` vazio). Aguarda decisão da Bruna.
+- [ ] Quintal de Casa: fechamento por competência (Relatório Realizado) vazio em novembro e dezembro/2026 — preenchimento é da equipe.
