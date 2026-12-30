@@ -26,9 +26,14 @@ Ativar o Fluxo Bancário da Quintal a partir de novembro, como já estava combin
 3. Conferir no Fluxo Diário: fim de novembro igual a R$ 13.534,71, saldo de 30/12 igual a R$ 127.122,98 e cada dia igual ao anterior mais as colunas.
 4. Conferir as telas próprias da Quintal (Indicadores, Relatório Realizado, filtro por CNPJ, Detalhamento por centro de custo) antes e depois, para confirmar que nada delas mudou sem querer.
 
+## Caixa x competência
+- Resultado por fluxo de caixa (Fluxo Diário e Dashboard): passa a vir do Fluxo Bancário, de novembro em diante.
+- Fechamento por competência (Relatório Realizado da Quintal): continua preenchido pela equipe, em cadastro separado. A ativação não lê, não grava e não substitui nada dele.
+- Situação hoje do fechamento por competência: preenchido até outubro (agosto 280, setembro 268, outubro 501 lançamentos). Novembro e dezembro estão vazios e seguem aguardando o preenchimento de vocês.
+
 ## O que muda e o que não muda
 - Muda: realizado de novembro e dezembro no Fluxo Diário e no Dashboard passa a vir do extrato, com a classificação já feita no Fluxo Bancário (não há lançamento "A classificar").
-- Não muda: outubro e meses anteriores, as previsões (contas a pagar, cartão, contas a receber), o detalhamento por centro de custo e os extratos. Nada é apagado; as planilhas ficam guardadas.
+- Não muda: outubro e meses anteriores, as previsões (contas a pagar, cartão, contas a receber), o fechamento por competência, o detalhamento por centro de custo e os extratos. Nada é apagado; as planilhas ficam guardadas.
 - Dá para voltar: pausar o Fluxo Bancário devolve as telas para as planilhas.
 
 ## Pontos de atenção
@@ -39,4 +44,5 @@ Ativar o Fluxo Bancário da Quintal a partir de novembro, como já estava combin
 ## Detalhes técnicos
 - `school_data_sources` da Quintal: `status=em_conferencia`, `dashboard_source=planilha`, `daily_flow_source=planilha`, `start_month=2026-09`, `opening_balance` vazio.
 - Ativação pela mesma via da tela (`useBankPilot`): `status=ativo`, fontes `fluxo_caixa`, `start_month=2026-11`, `opening_balance=36554.70`; a âncora entra por `useCashflowAnchor` e o overlay por `applyCashflowOverlay`. Nenhuma alteração de código de cálculo.
+- Competência fica em `realized_entries` (lida por `RelatorioRealizado.quintal.tsx`); o overlay do extrato só atua em `financial_entries` via `withCashflowSource`, então as duas visões não se misturam.
 - Alternativa descartada: enviar as planilhas de recebimentos de novembro e dezembro. Mantém duas fontes e repete o problema todo mês.
