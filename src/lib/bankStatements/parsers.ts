@@ -89,10 +89,17 @@ const avisoBloqueados = (n: number, total: number) => n
   ? [`${n} depósito(s) de cheque bloqueado(s) deixado(s) de fora (R$ ${fmtBR(total)}): o valor entra na linha "Liberação de depósito bloqueado", como no saldo do banco.`]
   : [];
 
+/** Hoje no horário de Brasília (AAAA-MM-DD). */
+export const todayBankDay = () => new Date(Date.now() - 3 * 3600_000).toISOString().slice(0, 10);
+
 function finish(formato: BankParseResult['formato'], txs: ParsedBankTx[], extra: Partial<BankParseResult> = {}): BankParseResult {
   assertBankReading([], txs);
   const dates = txs.map(t => t.data).sort();
-  return { formato, periodoInicio: dates[0], periodoFim: dates[dates.length - 1], transactions: txs, avisos: [], ...extra };
+  // Lançamentos agendados (data depois de hoje) não estendem o período: o saldo do arquivo é o do dia do download.
+  const hoje = todayBankDay();
+  const efetivadas = dates.filter(d => d <= hoje);
+  const fim = efetivadas.length ? (efetivadas.length < dates.length ? hoje : efetivadas[efetivadas.length - 1]) : dates[dates.length - 1];
+  return { formato, periodoInicio: dates[0], periodoFim: fim, transactions: txs, avisos: [], ...extra };
 }
 
 export function parseOFX(content: string): BankParseResult {
@@ -1410,12 +1417,12 @@ const isBradescoInvestResgate = (s: string) => {
 
 /**
  * Bradesco troca o texto do mesmo lançamento entre um download e outro (Palmital, 27/10 e 25/11):
- * "DEPOSITO C/C BDN" × "DEP DINHEIRO ATM ..." e "PROVISAO GASTO CART CRED" × "CARTAO CREDITO ANUIDADE".
+ * "DEPOSITO C/C BDN" × "DEP DINHEIRO ATM ..." e "PROVISAO GASTO CART CRED" × "CARTAO CREDITO ANUIDADE" × "GASTOS CARTAO DE CREDITO" (Manaus Centro, 10/12).
  */
 const bradescoAlias = (s: string): string | null => {
   const n = normalizeDesc(s).replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
   if (/^deposito c c bdn\b/.test(n) || /^dep dinheiro atm\b/.test(n)) return 'deposito';
-  if (/^provisao gasto cart cred\b/.test(n) || /^cartao credito anuidade\b/.test(n)) return 'cartao';
+  if (/^provisao gasto cart cred\b/.test(n) || /^cartao credito anuidade\b/.test(n) || /^gastos cartao de credito\b/.test(n)) return 'cartao';
   return null;
 };
 

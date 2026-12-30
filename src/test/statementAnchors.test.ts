@@ -37,3 +37,28 @@ describe('saldo oficial do extrato mais recente', () => {
     expect(withLatestAnchors([acc], [late], new Set(), new Set())[0].anchors?.[0].data).toBe('2026-12-15');
   });
 });
+
+import { statementBalanceDay } from '@/lib/bankStatements/statementAnchors';
+describe('extrato com lançamentos agendados (Agência One, 30/12/2026)', () => {
+  // Baixado em 30/12 com fatura de cartão agendada para 11/01: o saldo é o de 30/12.
+  const fut: AnchorImport = { id: 'f', account_id: 'itau', periodo_fim: '2027-01-11', created_at: '2026-12-30T15:38:00Z', saldo_final_informado: 85220.04 };
+  it('o saldo vale no dia do download, não na data do último agendamento', () => {
+    expect(statementBalanceDay('2027-01-11', '2026-12-30T15:38:00Z')).toBe('2026-12-30');
+    expect(statementBalanceDay('2026-12-15', '2026-12-16T14:00:00Z')).toBe('2026-12-15');
+    const [a] = withLatestAnchors([acc], [fut], new Set(), new Set([anchorTxKey('f', '2026-12-30')]));
+    expect(a.anchors?.[0]).toMatchObject({ data: '2026-12-30', saldo_conta: 85220.04 });
+    const txs = [
+      { id: 'h', account_id: 'itau', data: '2026-12-30', valor: 2700, tipo: 'entrada', movement_kind: 'normal' },
+      { id: 'c', account_id: 'itau', data: '2027-01-11', valor: 4647.13, tipo: 'saida', movement_kind: 'normal' },
+    ] as unknown as BankTx[];
+    expect(accountBalances(a, txs, '2026-12-30').emConta).toBe(85220.04);
+    expect(accountBalances(a, txs, '2027-01-11').emConta).toBe(80572.91);
+  });
+  it('extrato antigo com agendamento não passa na frente do mais recente', () => {
+    const old: AnchorImport = { id: 'o', account_id: 'itau', periodo_fim: '2027-01-05', created_at: '2026-12-21T12:00:00Z', saldo_final_informado: 27324.62 };
+    const novo: AnchorImport = { id: 'n', account_id: 'itau', periodo_fim: '2026-12-30', created_at: '2026-12-30T15:20:00Z', saldo_final_informado: 38461.42 };
+    const [a] = withLatestAnchors([acc], [old, novo], new Set(), new Set([anchorTxKey('n', '2026-12-30')]));
+    expect(a.anchors?.[0]).toMatchObject({ id: 'n', data: '2026-12-30' });
+    expect(openDayCandidates([old, novo]).map(i => i.id)).toEqual(['n']);
+  });
+});

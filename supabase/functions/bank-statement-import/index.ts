@@ -77,11 +77,25 @@ Deno.serve(async req => {
         return e ? 0 : Number(n ?? 0);
       } catch { return 0; }
     };
-    const { data, error } = await admin.rpc('commit_verified_bank_import', { _user: user.user.id, _school: input.schoolId, _account: input.accountId, _identity: identity ?? {}, _meta: { ...input.metadata, formato, file_name: file.name, file_path: path, file_hash: digest }, _rows: keptRows, _links: input.links ?? [] });
+    // Lançamentos agendados não estendem o período: o saldo informado vale, no máximo, para o dia do envio.
+    const todaySp = new Date(Date.now() - 3 * 3600_000).toISOString().slice(0, 10);
+    const fimInformado = (input.metadata as Record<string, unknown> | undefined)?.periodo_fim;
+    const periodoFimCap = typeof fimInformado === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(fimInformado) && fimInformado > todaySp ? { periodo_fim: todaySp } : {};
+    // Agendado que o banco trocou pelo valor definitivo (ex.: parcela de capital de giro do Bradesco): mesma ideia, regra no banco de dados.
+    const replaceScheduled = async (importId: string): Promise<number> => {
+      try {
+        const raw = (input.metadata as Record<string, unknown> | undefined)?.linhas_arquivo;
+        const rows = z.array(z.object({ data: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), tipo: z.enum(['entrada', 'saida']), valor: z.number().finite() })).max(5000).safeParse(raw);
+        if (!rows.success || formato !== 'ofx') return 0;
+        const { data: n, error: e } = await admin.rpc('bank_replace_superseded_scheduled', { _account: input.accountId, _import: importId, _file_rows: rows.data });
+        return e ? 0 : Number(n ?? 0);
+      } catch { return 0; }
+    };
+    const { data, error } = await admin.rpc('commit_verified_bank_import', { _user: user.user.id, _school: input.schoolId, _account: input.accountId, _identity: identity ?? {}, _meta: { ...input.metadata, ...periodoFimCap, formato, file_name: file.name, file_path: path, file_hash: digest }, _rows: keptRows, _links: input.links ?? [] });
     if (error) {
       // A lost RPC response is not evidence of rollback: read back the exact hash/destination.
       const { data: committed, error: readError } = await admin.from('bank_statement_imports').select('id,file_path').eq('school_id', input.schoolId).eq('account_id', input.accountId).eq('file_hash', digest).maybeSingle();
-      if (committed?.file_path === path) { uploaded = undefined; return response({ ok: true, id: committed.id, identityStatus, warnings: check.warnings, replacedCharges: await replaceProvisional(committed.id) }); }
+      if (committed?.file_path === path) { uploaded = undefined; return response({ ok: true, id: committed.id, identityStatus, warnings: check.warnings, replacedCharges: await replaceProvisional(committed.id), replacedScheduled: await replaceScheduled(committed.id) }); }
       if (readError) { uploaded = undefined; return response({ error: 'Resultado incerto. Confira o histórico antes de tentar novamente.' }, 503); }
       const deterministic = /^22|^23|^42|^P0001$/.test(error.code ?? '');
       if (!deterministic && !committed) { uploaded = undefined; return response({ error: 'Resultado incerto. Confira o histórico antes de tentar novamente.' }, 503); }
@@ -89,7 +103,7 @@ Deno.serve(async req => {
       return response({ error: cleanupError ? 'Lote recusado; arquivo temporário aguarda limpeza. Nenhum movimento confirmado.' : 'Importação recusada. Confira destino, período e arquivo. Nenhum lote foi confirmado.' }, 409);
     }
     uploaded = undefined;
-    return response({ ok: true, id: data, identityStatus, warnings: check.warnings, ignoredBeforeStart: ignored, replacedCharges: await replaceProvisional(data) });
+    return response({ ok: true, id: data, identityStatus, warnings: check.warnings, ignoredBeforeStart: ignored, replacedCharges: await replaceProvisional(data), replacedScheduled: await replaceScheduled(data) });
   } catch {
     if (uploaded) return response({ error: 'Resultado incerto. Confira o histórico antes de tentar novamente.' }, 503);
     return response({ error: 'Não foi possível concluir a importação agora. Tente novamente.' }, 500);

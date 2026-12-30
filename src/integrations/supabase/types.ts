@@ -9332,6 +9332,10 @@ export type Database = {
         Args: { _account: string; _file_charges?: Json; _import: string }
         Returns: number
       }
+      bank_replace_superseded_scheduled: {
+        Args: { _account: string; _file_rows: Json; _import: string }
+        Returns: number
+      }
       bank_tx_auto_recon_eligible: {
         Args: {
           _desc: string

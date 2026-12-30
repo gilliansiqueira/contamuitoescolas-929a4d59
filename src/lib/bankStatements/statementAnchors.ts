@@ -14,6 +14,16 @@ export const prevDay = (d: string) => { const x = new Date(`${d}T12:00:00Z`); x.
 const txKey = (importId: string, data: string) => `${importId}|${data}`;
 
 /**
+ * Dia em que o saldo impresso no extrato vale. Arquivo com lançamentos agendados (ex.: Bradesco com fatura
+ * do mês seguinte) termina numa data futura, mas o saldo é o do dia em que foi baixado — nunca depois do envio.
+ */
+export function statementBalanceDay(periodoFim: string, createdAt: string): string {
+  const sent = spDay(createdAt);
+  return periodoFim > sent ? sent : periodoFim;
+}
+const balDay = (i: AnchorImport) => statementBalanceDay(i.periodo_fim!, i.created_at);
+
+/**
  * Extratos que ainda podem decidir o saldo oficial de cada conta e que foram baixados no próprio
  * dia em que terminam: só para eles é preciso saber se trouxeram lançamento desse dia.
  * Como só o extrato mais recente vale e um extrato "do dia aberto" recua no máximo um dia,
@@ -25,11 +35,11 @@ export function openDayCandidates(imps: AnchorImport[]): AnchorImport[] {
   for (const i of imps) {
     if (!i.periodo_fim) continue;
     const cur = lastByAccount.get(i.account_id);
-    if (!cur || i.periodo_fim > cur) lastByAccount.set(i.account_id, i.periodo_fim);
+    if (!cur || balDay(i) > cur) lastByAccount.set(i.account_id, balDay(i));
   }
   return imps.filter(i => {
-    if (!i.periodo_fim || spDay(i.created_at) !== i.periodo_fim) return false;
-    return i.periodo_fim >= prevDay(lastByAccount.get(i.account_id)!);
+    if (!i.periodo_fim || spDay(i.created_at) !== balDay(i)) return false;
+    return balDay(i) >= prevDay(lastByAccount.get(i.account_id)!);
   });
 }
 
@@ -42,7 +52,7 @@ export function openDayCandidates(imps: AnchorImport[]): AnchorImport[] {
 export function withLatestAnchors(
   accounts: BankAccount[], imps: AnchorImport[], investAccounts: Set<string>, txOnEndDay: Set<string>,
 ): BankAccount[] {
-  const shifted = new Set(openDayCandidates(imps).filter(i => !txOnEndDay.has(txKey(i.id, i.periodo_fim!))).map(i => i.id));
+  const shifted = new Set(openDayCandidates(imps).filter(i => !txOnEndDay.has(txKey(i.id, balDay(i)))).map(i => i.id));
   return accounts.map(a => {
     const byDate = new Map<string, BalanceAnchor>();
     for (const i of imps) {
@@ -53,7 +63,7 @@ export function withLatestAnchors(
       const aplicadoCalc = (!!a.has_auto_invest || investAccounts.has(a.id)) && i.saldo_aplicado_informado == null;
       // Total com aplicação informado (ex.: Bradesco soma CDB no saldo do arquivo) vale também sem aplicação automática.
       const total = i.saldo_aplicado_informado != null ? Number(i.saldo_aplicado_informado) : conta;
-      const dataAnchor = shifted.has(i.id) ? prevDay(i.periodo_fim) : i.periodo_fim;
+      const dataAnchor = shifted.has(i.id) ? prevDay(balDay(i)) : balDay(i);
       // Cheques retidos pelo banco: já estão nos lançamentos, então somam ao saldo disponível.
       byDate.set(dataAnchor, { id: i.id, data: dataAnchor, saldo_conta: Math.round((conta + retido) * 100) / 100, saldo_aplicado: aplicadoCalc ? 0 : Math.round((total - conta) * 100) / 100, retido, aplicado_calc: aplicadoCalc });
     }

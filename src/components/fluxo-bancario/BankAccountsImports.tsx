@@ -1,5 +1,6 @@
 import { accountNumberIssue } from '@/lib/bankAccountNumber';
 import { fetchAllRows } from '@/lib/fetchAll';
+import { findSupersededScheduled } from '@/lib/bankStatements/scheduledReplacement';
 import { findProvisionalCharges, isBbCharge, isBbChargeFee, type ChargeRow } from '@/lib/bankStatements/provisionalCharge';
 import { useState, useEffect, useRef } from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -19,7 +20,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 import { useBankImports, useInvalidateBank, useAutoInvestPatterns, useOwnTransferNames, useSetMovementKind, autoPairTransfers } from '@/hooks/useBankPilot';
 import { Checkbox } from '@/components/ui/checkbox';
-import { parseBankFile, fileHash, computeDedupHashes, parseBRNumber, refCollisionHash, sameRefTx, sameBankEntryText, normalizeDesc, buildBankTemplateXlsx, toIsoDate, type BankParseResult } from '@/lib/bankStatements/parsers';
+import { parseBankFile, todayBankDay, fileHash, computeDedupHashes, parseBRNumber, refCollisionHash, sameRefTx, sameBankEntryText, normalizeDesc, buildBankTemplateXlsx, toIsoDate, type BankParseResult } from '@/lib/bankStatements/parsers';
 import { detectMovementKind, detectOwnTransfer, DEFAULT_AUTO_INVEST_PATTERNS, type BankAccount, type BankTx, type MovementKind } from '@/lib/bankStatements/bankCashflowEngine';
 import { fmtBRL, fmtDate, fmtDateTime } from './shared';
 import { InterApiPanel } from './InterApiPanel';
@@ -311,16 +312,47 @@ export function BankAccountsImports({ schoolId, accounts, txs = [], onViewAuto }
           if (provisional.length) result.avisos = [...(result.avisos ?? []), `${provisional.length} cobrança(s) provisória(s) do Banco do Brasil será(ão) substituída(s) pelo valor definitivo: ${provisional.map(m => `${m.data.split('-').reverse().join('/')} ${fmtBRL(m.oldValor)} → ${fmtBRL(m.newValor)} (tarifa ${fmtBRL(m.tarifa)})`).join('; ')}. A conciliação já feita é mantida.`];
         }
       }
+      // Agendado que o banco trocou depois (valor definitivo diferente, ou data mudada): o extrato OFX cobre o dia inteiro,
+      // então a linha gravada que não aparece mais nele deixou de existir no banco. Troca só com certeza (servidor decide); o resto é aviso.
+      let movS = 0;
+      if (result.formato === 'ofx') {
+        const hoje = todayBankDay();
+        const feitas = result.transactions.filter(t => !t.futuro && t.data < hoje);
+        if (feitas.length) {
+          const first = feitas.reduce((m, t) => (t.data < m ? t.data : m), feitas[0].data);
+          const gravadas = await fetchAllRows<any>('bank_transactions', q => q.eq('account_id', accountId).eq('is_forecast', false).gte('data', first).lt('data', hoje), 1000, 'id, data, tipo, valor, descricao, recon_status, movement_kind, transfer_pair_id, manual_pair_id, import_id');
+          const impIds = Array.from(new Set((gravadas ?? []).map((r: any) => r.import_id).filter(Boolean))) as string[];
+          const sentBy = new Map<string, string>();
+          for (let k = 0; k < impIds.length; k += 200) {
+            const { data: imps } = await db.from('bank_statement_imports').select('id, created_at').in('id', impIds.slice(k, k + 200));
+            (imps ?? []).forEach((r: any) => sentBy.set(r.id, new Date(new Date(r.created_at).getTime() - 3 * 3600_000).toISOString().slice(0, 10)));
+          }
+          const sup = findSupersededScheduled(
+            (gravadas ?? []).map((r: any) => ({ id: r.id, data: r.data, tipo: r.tipo, valor: Number(r.valor), descricao: r.descricao ?? '', reconStatus: r.recon_status, movementKind: r.movement_kind, paired: !!(r.transfer_pair_id || r.manual_pair_id), sentDay: sentBy.get(r.import_id) ?? null })),
+            result.transactions.map((t, i) => ({ data: t.data, tipo: t.tipo, valor: t.valor, descricao: t.descricao, isNew: !t.futuro && !existing.has(hashes[i]) })), hoje);
+          const dm = (d: string) => d.split('-').reverse().slice(0, 2).join('/');
+          if (sup.replace.length) {
+            result.avisos = [...(result.avisos ?? []), `${sup.replace.length} lançamento(s) agendado(s) será(ão) substituído(s) pelo valor definitivo do banco: ${sup.replace.map(m => `${dm(m.data)} ${fmtBRL(m.oldValor)} → ${fmtBRL(m.newValor)}`).join('; ')}.`];
+            const tipoDe = new Map((gravadas ?? []).map((r: any) => [r.id, r.tipo as string]));
+            movS = sup.replace.reduce((a, m) => a + (tipoDe.get(m.oldId) === 'entrada' ? 1 : -1) * m.oldValor, 0);
+          }
+          if (sup.missing.length) {
+            const lista = sup.missing.slice(0, 8).map(m => `${dm(m.data)} ${m.tipo === 'entrada' ? 'entrada' : 'saída'} ${fmtBRL(m.valor)} "${(m.descricao ?? '').slice(0, 40)}"`).join('; ');
+            result.avisos = [...(result.avisos ?? []), `Atenção: ${sup.missing.length} lançamento(s) gravado(s) não aparece(m) mais neste extrato, que cobre o mesmo período. O banco pode ter mudado a data ou o valor e eles podem estar repetidos: ${lista}${sup.missing.length > 8 ? '; …' : ''}. Nada foi removido; confira antes de conciliar.`];
+          }
+        }
+      }
       // Saldo em conta esperado = saldo inicial + movimento já gravado + movimento novo deste arquivo.
       let saldoCalc: number | undefined;
       if (acc && result.saldoFinalInformado !== undefined && result.saldoComAplicacaoInformado === undefined && result.periodoFim) {
         const fim = result.periodoFim; const ini = acc.saldo_inicial_data;
         const gravados = await fetchAllRows<any>('bank_transactions', q => { let b = q.eq('account_id', accountId).eq('is_forecast', false).lte('data', fim); if (ini) b = b.gt('data', ini); return b; }, 1000, 'valor, tipo');
         const movG = (gravados ?? []).reduce((a: number, r: any) => a + (r.tipo === 'entrada' ? 1 : -1) * Number(r.valor), 0);
-        const movN = result.transactions.reduce((a, t, i) => (t.futuro || existing.has(hashes[i]) || (acc.saldo_inicial_data && t.data <= acc.saldo_inicial_data)) ? a : a + (t.tipo === 'entrada' ? t.valor : -t.valor), 0);
+        const movN = result.transactions.reduce((a, t, i) => (t.futuro || t.data > fim || existing.has(hashes[i]) || (acc.saldo_inicial_data && t.data <= acc.saldo_inicial_data)) ? a : a + (t.tipo === 'entrada' ? t.valor : -t.valor), 0);
         // A linha provisória sai quando a definitiva entra: não pode contar duas vezes no saldo esperado.
         const movP = provisional.reduce((a, m) => (m.data <= fim && (!ini || m.data > ini)) ? a + m.oldValor : a, 0);
-        saldoCalc = Math.round((Number(acc.saldo_inicial ?? 0) + movG + movN - movP) * 100) / 100;
+        // Agendado que será trocado pelo definitivo também não conta duas vezes.
+        saldoCalc = Math.round((Number(acc.saldo_inicial ?? 0) + movG + movN - movP - movS) * 100) / 100;
       }
       // Bradesco OFX com aplicação: o saldo do arquivo é o total (conta + aplicação). Em conta = calculado.
       // Reconhece pelo nome cadastrado na conta OU pelo código do banco no arquivo (BANKID 237) — contas sem o banco preenchido
@@ -362,11 +394,13 @@ export function BankAccountsImports({ schoolId, accounts, txs = [], onViewAuto }
       const imp = await serverValidate(file, hash, 'confirm', { schoolId: preview.schoolId, accountId: preview.accountId }, {
         metadata: { periodo_inicio: result.periodoInicio ?? null, periodo_fim: result.periodoFim ?? null, total_linhas: result.transactions.length,
           duplicadas: result.transactions.length - novos.length, total_entradas: entradas, total_saidas: saidas,
-          saldo_final_informado: result.saldoFinalInformado ?? null, saldo_aplicado_informado: result.saldoComAplicacaoInformado ?? null, saldo_retido_informado: result.saldoRetidoInformado ?? null, cobrancas_arquivo: (preview.fileCharges ?? []).slice(0, 2000) },
+          saldo_final_informado: result.saldoFinalInformado ?? null, saldo_aplicado_informado: result.saldoComAplicacaoInformado ?? null, saldo_retido_informado: result.saldoRetidoInformado ?? null, cobrancas_arquivo: (preview.fileCharges ?? []).slice(0, 2000),
+          linhas_arquivo: result.formato === 'ofx' ? result.transactions.filter(t => !t.futuro).slice(0, 5000).map(t => ({ data: t.data, tipo: t.tipo, valor: t.valor })) : undefined },
         rows: novos.map(({ t, h, k }) => ({ data: t.data, descricao: t.descricao, valor: t.valor, tipo: t.tipo, bank_ref: t.bankRef ?? null, dedup_hash: h, movement_kind: k, is_forecast: !!t.futuro })),
         links: preview.linkRefs ?? [],
       });
       if (imp?.ignoredBeforeStart) toast.info(`${imp.ignoredBeforeStart} lançamento(s) anteriores ao início do acompanhamento foram ignorados`, { duration: 10000 });
+      if (imp?.replacedScheduled) toast.info(`${imp.replacedScheduled} lançamento(s) agendado(s) substituído(s) pelo valor definitivo do banco`, { duration: 10000 });
       if (imp?.replacedCharges) toast.info(`${imp.replacedCharges} cobrança(s) provisória(s) do Banco do Brasil substituída(s) pelo valor definitivo`, { duration: 10000 });
       try { const np = await autoPairTransfers(schoolId); if (np) toast.info(`${np} transferência(s) entre contas pareadas com a outra ponta`); } catch { /* pareamento é opcional */ }
       const { data: counts } = await db.from('bank_statement_imports').select('inseridas,duplicadas').eq('id', imp.id).eq('account_id', preview.accountId).eq('school_id', preview.schoolId).maybeSingle();

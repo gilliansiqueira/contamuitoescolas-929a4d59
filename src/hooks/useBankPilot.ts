@@ -1,7 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { fetchAllRows } from '@/lib/fetchAll';
-import { openDayCandidates, withLatestAnchors, anchorTxKey, type AnchorImport } from '@/lib/bankStatements/statementAnchors';
+import { openDayCandidates, statementBalanceDay, withLatestAnchors, anchorTxKey, type AnchorImport } from '@/lib/bankStatements/statementAnchors';
 import { autoTransferPairs, DEFAULT_AUTO_INVEST_PATTERNS, type BankAccount, type BalanceAnchor, type BankTx, type ReconStatus, type MovementKind, type BankSplit, type SplitCategoria } from '@/lib/bankStatements/bankCashflowEngine';
 
 export const BANK_PILOT_FEATURE = 'cashflow_bank_pilot';
@@ -53,7 +53,7 @@ export async function fetchBankAccounts(schoolId: string): Promise<BankAccount[]
       const withTx = new Set<string>();
       if (candidates.length) {
         const rows = await fetchAllRows<{ import_id: string; data: string }>('bank_transactions',
-          q => q.in('import_id', candidates.map(i => i.id)).in('data', [...new Set(candidates.map(i => i.periodo_fim as string))]),
+          q => q.in('import_id', candidates.map(i => i.id)).in('data', [...new Set(candidates.map(i => statementBalanceDay(i.periodo_fim as string, i.created_at)))]),
           1000, 'id, import_id, data');
         for (const r of rows) withTx.add(anchorTxKey(r.import_id, r.data));
       }
