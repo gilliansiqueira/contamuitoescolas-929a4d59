@@ -1426,6 +1426,12 @@ const bradescoAlias = (s: string): string | null => {
   return null;
 };
 
+/**
+ * Caixa: PIX recebido sem nome muda de texto entre um download e outro ("CRED PIX QR COD DIN" no dia × "RECEBIMENTO PIX"
+ * depois; Clínica Aniella, 03/12) — a planilha regravava o mesmo recebimento a cada envio.
+ */
+const isCaixaPixIn = (s: string) => /^(cred pix (qr cod (din|est)|chave)|recebimento pix|pix recebido)$/.test(normalizeDesc(s).replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim());
+
 /** Mesmo lançamento do banco apesar da mudança de texto entre arquivos (usado só com data, sentido e valor iguais). */
 /** Stone: recebível de cartão na planilha ("Recebível de Cartão") e no OFX/PDF ("Recebimento vendas"). */
 export function isStoneCardReceivable(d: string): boolean {
@@ -1457,6 +1463,7 @@ export function sameBankEntryText(a: string, b: string): boolean {
   if (isDocNumberOnly(a) || isDocNumberOnly(b)) return true;
   if (sameGenericBankOperation(a, b) || sameGenericBankOperation(b, a)) return true;
   if (isStoneCardReceivable(a) && isStoneCardReceivable(b)) return true;
+  if (isCaixaPixIn(a) && isCaixaPixIn(b)) return true;
   if (isBradescoInvestResgate(a) && isBradescoInvestResgate(b)) return true;
   const aa = bradescoAlias(a);
   if (aa && aa === bradescoAlias(b)) return true;

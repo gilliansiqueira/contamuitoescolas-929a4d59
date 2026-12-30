@@ -64,3 +64,6 @@
 - [x] Quintal de Casa: com o filtro de CNPJ ligado, o realizado do extrato (nov/2026 em diante) entra inteiro, sem separar Expedições/Ecoturismo; contas bancárias sem CNPJ vinculado (`holder_entity_id` vazio). Aguarda decisão da Bruna.
 - [ ] Quintal de Casa: fechamento por competência (Relatório Realizado) vazio em novembro e dezembro/2026 — preenchimento é da equipe.
 - [ ] Quintal de Casa: aplicações (XP e Inter Investimento, ~R$ 615 mil informados em 27/10) não estão no Fluxo Bancário; o saldo do Fluxo Diário passou a ser só o das contas correntes e o quadro de saldos dos bancos mostra diferença. Aguarda decisão da Bruna.
+
+- [x] Lista de empresas que receberam extrato hoje (30/12), por conta, mais vendas/cartões — pedido da Bruna
+- [ ] Clínica Aniella: as duas contas da Caixa estão cadastradas com o mesmo número (00376 / 000578496671-1); aguarda a Bruna informar o número certo de cada uma. Falta também um extrato da CEF Aniella com saldo (OFX/PDF) para confirmar R$ 71,02 em 21/12.

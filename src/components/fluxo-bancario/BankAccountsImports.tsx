@@ -20,6 +20,8 @@ import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 import { useBankImports, useInvalidateBank, useAutoInvestPatterns, useOwnTransferNames, useSetMovementKind, autoPairTransfers } from '@/hooks/useBankPilot';
 import { Checkbox } from '@/components/ui/checkbox';
+import { balanceBeforeLaterRows } from '@/lib/bankStatements/statementAnchors';
+import { likelyOtherAccount, MIN_LINES_FOR_WRONG_ACCOUNT } from '@/lib/bankStatements/wrongAccount';
 import { parseBankFile, todayBankDay, fileHash, computeDedupHashes, parseBRNumber, refCollisionHash, sameRefTx, sameBankEntryText, normalizeDesc, buildBankTemplateXlsx, toIsoDate, type BankParseResult } from '@/lib/bankStatements/parsers';
 import { detectMovementKind, detectOwnTransfer, DEFAULT_AUTO_INVEST_PATTERNS, type BankAccount, type BankTx, type MovementKind } from '@/lib/bankStatements/bankCashflowEngine';
 import { fmtBRL, fmtDate, fmtDateTime } from './shared';
@@ -33,6 +35,8 @@ interface Props { schoolId: string; accounts: BankAccount[]; txs?: BankTx[]; onV
 
 interface Preview {
   schoolId: string; accountId: string; generation: number; file: File; hash: string; result: BankParseResult; hashes: string[]; existing: Set<string>; kinds: MovementKind[]; fileCharges?: { data: string; valor: number }[]; linkRefs?: { id: string; bankRef: string; replace?: boolean; expectedBankRef?: string }[]; saldoAplicado: string; saldoCalc?: number;
+  /** Outra conta da empresa que já tem todas as linhas deste arquivo (provável envio na conta errada). */
+  otherAccount?: string;
 }
 
 const lastDayPrevMonth = (() => { const d = new Date(); const x = new Date(d.getFullYear(), d.getMonth(), 0); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; })();
@@ -354,6 +358,34 @@ export function BankAccountsImports({ schoolId, accounts, txs = [], onViewAuto }
         // Agendado que será trocado pelo definitivo também não conta duas vezes.
         saldoCalc = Math.round((Number(acc.saldo_inicial ?? 0) + movG + movN - movP - movS) * 100) / 100;
       }
+      // Saldo do banco que já conta lançamentos com data depois do fim do extrato (Caixa no sábado com débito de segunda):
+      // se fecha em centavos, o saldo do fim do período é o calculado e a comparação não acusa diferença falsa.
+      if (acc && !acc.has_auto_invest && saldoCalc !== undefined && result.saldoFinalInformado !== undefined && result.periodoFim) {
+        const fim = result.periodoFim;
+        const hit = balanceBeforeLaterRows(saldoCalc, result.saldoFinalInformado, result.transactions.filter(t => t.data > fim).map(t => ({ data: t.data, tipo: t.tipo, valor: t.valor })));
+        if (hit) {
+          const br = (d: string) => d.split('-').reverse().join('/');
+          result.avisos = [...(result.avisos ?? []), `O saldo do banco (${fmtBRL(result.saldoFinalInformado)}) já conta lançamentos com data até ${br(hit.day)}. Para ${br(fim)} vale ${fmtBRL(hit.saldoNoFim)}, que confere com os lançamentos.`];
+          result.saldoFinalInformado = hit.saldoNoFim;
+        }
+      }
+      // Arquivo de outra conta da mesma empresa: todas as linhas já existem lá e nem todas existem aqui. Só avisa e pede confirmação.
+      let otherAccount: string | undefined;
+      {
+        const linhas = result.transactions.map((t, i) => ({ t, i })).filter(x => !x.t.futuro);
+        const jaAqui = linhas.filter(x => existing.has(hashes[x.i])).length;
+        const outras = accounts.filter(a => a.id !== accountId && !(a as any).is_virtual);
+        if (linhas.length >= MIN_LINES_FOR_WRONG_ACCOUNT && jaAqui < linhas.length && outras.length) {
+          const datas = linhas.map(x => x.t.data).sort();
+          const rows = await fetchAllRows<any>('bank_transactions', q => q.eq('school_id', schoolId).in('account_id', outras.map(a => a.id)).eq('is_forecast', false).gte('data', datas[0]).lte('data', datas[datas.length - 1]), 1000, 'id, account_id, data, tipo, valor, descricao');
+          const hit = likelyOtherAccount(linhas.map(x => ({ data: x.t.data, tipo: x.t.tipo, valor: x.t.valor, descricao: x.t.descricao })), jaAqui,
+            outras.map(a => ({ accountId: a.id, nome: a.nome, rows: (rows ?? []).filter((r: any) => r.account_id === a.id).map((r: any) => ({ data: r.data, tipo: r.tipo, valor: Number(r.valor), descricao: r.descricao ?? '' })) })));
+          if (hit) {
+            otherAccount = hit.nome;
+            result.avisos = [...(result.avisos ?? []), `Atenção: este arquivo parece ser da conta "${hit.nome}" — todos os ${linhas.length} lançamentos dele já existem lá. Confira a conta escolhida antes de confirmar.`];
+          }
+        }
+      }
       // Bradesco OFX com aplicação: o saldo do arquivo é o total (conta + aplicação). Em conta = calculado.
       // Reconhece pelo nome cadastrado na conta OU pelo código do banco no arquivo (BANKID 237) — contas sem o banco preenchido
       // (ex.: Fazenda Rio Grande) tinham o total gravado como "em conta" e o aplicado somado por cima.
@@ -367,7 +399,7 @@ export function BankAccountsImports({ schoolId, accounts, txs = [], onViewAuto }
         result.avisos = [...(result.avisos ?? []), 'Este OFX não traz saldo aplicado. Para registrar o aplicado, envie também o PDF do extrato ou informe o saldo pela opção autorizada no histórico.'];
       }
       if (!generation.current.current(run) || destination.current.schoolId !== schoolId || destination.current.accountId !== accountId) return;
-      setPreview({ schoolId, accountId, generation: run, file, hash, result, hashes, existing, kinds, linkRefs, saldoAplicado: '', saldoCalc, fileCharges });
+      setPreview({ schoolId, accountId, generation: run, file, hash, result, hashes, existing, kinds, linkRefs, saldoAplicado: '', saldoCalc, fileCharges, otherAccount });
     } catch (e: any) {
       toast.error(e.message ?? 'Erro ao ler o arquivo');
     } finally { if (generation.current.current(run)) setBusy(false); }
@@ -380,6 +412,7 @@ export function BankAccountsImports({ schoolId, accounts, txs = [], onViewAuto }
       toast.error('A importação está bloqueada porque a leitura não fecha com o saldo do banco.');
       return;
     }
+    if (preview.otherAccount && !window.confirm(`Este arquivo parece ser da conta "${preview.otherAccount}": todos os lançamentos dele já existem lá.\n\nImportar mesmo assim na conta "${accounts.find(a => a.id === preview.accountId)?.nome ?? 'escolhida'}"?`)) return;
     setBusy(true);
     const { file, hash, result, hashes, existing, kinds } = preview;
     try {

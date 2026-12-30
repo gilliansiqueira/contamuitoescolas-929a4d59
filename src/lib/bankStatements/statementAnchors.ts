@@ -75,3 +75,24 @@ export function withLatestAnchors(
 }
 
 export const anchorTxKey = txKey;
+
+const cents = (v: number) => Math.round(Number(v) * 100);
+/**
+ * Saldo do banco que já conta lançamentos com data depois do fim do extrato (Caixa baixada no sábado com débito
+ * datado de segunda; Clínica Aniella, 19/12). Só vale quando fecha em centavos: aí o saldo do fim do período é o
+ * calculado, e a comparação deixa de acusar diferença falsa. Sem fechamento exato (ex.: agendados do Bradesco, que
+ * não estão no saldo) devolve null e o saldo informado continua valendo no dia do envio.
+ */
+export function balanceBeforeLaterRows(
+  calcAtEnd: number, informed: number, later: { data: string; tipo: string; valor: number }[],
+): { day: string; saldoNoFim: number } | null {
+  if (cents(calcAtEnd) === cents(informed) || !later.length) return null;
+  const byDay = new Map<string, number>();
+  for (const r of later) byDay.set(r.data, (byDay.get(r.data) ?? 0) + (r.tipo === 'entrada' ? 1 : -1) * cents(r.valor));
+  let acc = cents(calcAtEnd);
+  for (const day of [...byDay.keys()].sort()) {
+    acc += byDay.get(day)!;
+    if (acc === cents(informed)) return { day, saldoNoFim: cents(calcAtEnd) / 100 };
+  }
+  return null;
+}
