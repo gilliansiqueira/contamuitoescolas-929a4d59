@@ -5,6 +5,7 @@ import { z } from 'npm:zod@3.23.8';
 import { checkStatementIdentity, resolveHolder, IdentityMismatchError, strongFileIdentity, canLearnIdentity } from '../_shared/bankIdentity.ts';
 import { readIdentity, checkFileReading } from './header.ts';
 import { bankReadingIssue } from '../_shared/bankReadingGuard.ts';
+import { foreignAliasMessage, ambiguousAliasWarning, type SchoolAliasMatch } from '../_shared/schoolAliases.ts';
 
 const response = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
 const schema = z.object({ schoolId: z.string().uuid(), accountId: z.string().uuid(), action: z.enum(['validate', 'confirm']), learnIdentity: z.boolean().optional(), hash: z.string().regex(/^[a-f0-9]{64}$/), metadata: z.record(z.unknown()).optional(), rows: z.array(z.record(z.unknown())).max(20000).optional(), links: z.array(z.object({ id: z.string().uuid(), bankRef: z.string().max(255), replace: z.boolean().optional(), expectedBankRef: z.string().max(255).optional() })).max(20000).optional() });
@@ -64,6 +65,17 @@ Deno.serve(async req => {
       throw error;
     }
     if (check.fields.account !== 'match') { const refusal = await ownerRefusal(); if (refusal) return response(refusal, 422); }
+    // Nome explícito do titular/cliente: apelido cadastrado reconhece a empresa; nome único de outra empresa bloqueia.
+    if (identity?.holderName) {
+      const { data: aliasRows, error: aliasError } = await caller.rpc('school_alias_check', { _school: input.schoolId, _names: [identity.holderName] });
+      if (!aliasError) {
+        const matches = (aliasRows ?? []) as SchoolAliasMatch[];
+        const foreign = foreignAliasMessage(matches, 'extrato');
+        if (foreign) return response({ error: foreign }, 422);
+        const ambiguous = ambiguousAliasWarning(matches);
+        if (ambiguous) check.warnings = [...check.warnings, ambiguous];
+      }
+    }
     // Cadastro sem número de conta: o próprio arquivo completa, depois da confirmação de quem envia.
     const learn = strong && canLearnIdentity(check, account.identity_verified) ? strong : null;
     const lockIdentity = async () => {

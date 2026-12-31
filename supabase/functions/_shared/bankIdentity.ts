@@ -6,7 +6,7 @@
  * Identity comes exclusively from a statement header, never filenames, history or payer documents.
  */
 export type IdentityField = 'bankCode' | 'branch' | 'account' | 'holderDocument';
-export interface StatementIdentity { bankCode?: string; branch?: string; account?: string; holderDocument?: string; ambiguous?: boolean; ambiguousFields?: IdentityField[] }
+export interface StatementIdentity { bankCode?: string; branch?: string; account?: string; holderDocument?: string; holderName?: string; ambiguous?: boolean; ambiguousFields?: IdentityField[] }
 export type FieldResult = 'match' | 'mismatch' | 'uncertain' | 'missing';
 
 export function normalizeAccount(value: string | null | undefined): string {
@@ -78,6 +78,25 @@ export function pdfItemsToLines(items: { str?: string; transform?: number[] }[])
   }
   return [...byY.entries()].sort((a, b) => b[0] - a[0]).map(([, row]) => row.sort((a, b) => a.x - b.x).map(i => i.s).join(' '));
 }
+/** Nome do titular somente em campo explícito do cabeçalho; texto de transações nunca entra. */
+function headerHolderName(header: string): string | undefined {
+  const values = [...header.matchAll(/(?:^|[\n;|])[ \t]*(?:nome do titular|titular|cliente|raz[aã]o social|nome da empresa)[ \t]*[:;][ \t]*([^\n;|]{2,160})/gi)]
+    .map(match => match[1].trim()).filter(Boolean);
+  const lines = header.split(/\r?\n/);
+  const client = lines.findIndex(line => /^\s*cliente\s*$/i.test(line));
+  if (client >= 0) {
+    for (const raw of lines.slice(client + 1)) {
+      const line = raw.trim();
+      if (!line || /^nome\s+posi/i.test(line)) continue;
+      const candidate = line.replace(/\s+(?:[A-Za-zÀ-ÿ]+\/\d{4}|\d{2}\/\d{2}\/\d{4}).*$/i, '').trim();
+      if (/[A-Za-zÀ-ÿ]{2}/.test(candidate)) values.push(candidate);
+      break;
+    }
+  }
+  const unique = [...new Set(values)];
+  return unique.length === 1 ? unique[0] : undefined;
+}
+
 export function headerIdentity(text: string, ofx = false): StatementIdentity {
   const ambiguousFields: IdentityField[] = [];
   if (ofx) {
@@ -110,7 +129,7 @@ export function headerIdentity(text: string, ofx = false): StatementIdentity {
   const account = get('conta(?: corrente)?', 'account');
   // Text headers often print the BANK's own CNPJ; only an explicit holder label counts as titular evidence.
   const holderDocument = get('(?:CPF/CNPJ|CPF|CNPJ) do titular', 'holderDocument');
-  return { bankCode, branch, account, holderDocument, ambiguous: ambiguousFields.length > 0, ambiguousFields };
+  return { bankCode, branch, account, holderDocument, holderName: headerHolderName(header), ambiguous: ambiguousFields.length > 0, ambiguousFields };
 }
 export interface RegisteredIdentity { school_id?: string; banco?: string; bank_code?: string | null; agencia: string | null; conta: string | null; holder_document?: string | null; holder_entity_id?: string | null; holder_conflict?: boolean; identity_verified?: boolean }
 /**

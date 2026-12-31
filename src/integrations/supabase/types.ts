@@ -7978,6 +7978,42 @@ export type Database = {
         }
         Relationships: []
       }
+      school_aliases: {
+        Row: {
+          alias: string
+          created_at: string
+          created_by: string | null
+          id: string
+          normalized_alias: string | null
+          school_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          alias: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          normalized_alias?: never
+          school_id: string
+        }
+        Update: {
+          alias?: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          normalized_alias?: never
+          school_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "school_aliases_school_id_fkey"
+            columns: ["school_id"]
+            isOneToOne: false
+            referencedRelation: "schools"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       school_closing_step_overrides: {
         Row: {
           created_at: string
@@ -9906,6 +9942,22 @@ export type Database = {
       save_client_tx_note: {
         Args: { _obs: string; _texto: string; _tx_id: string }
         Returns: undefined
+      }
+      school_alias_check: {
+        Args: { _names: string[]; _school: string }
+        Returns: {
+          alias: string
+          other_school: string
+          status: string
+        }[]
+      }
+      school_alias_norm: { Args: { _text: string }; Returns: string }
+      school_name_owners: {
+        Args: { _name: string }
+        Returns: {
+          school_id: string
+          school_name: string
+        }[]
       }
       school_uses_cards: { Args: { _school: string }; Returns: boolean }
       set_bank_import_guard_enforced: {

@@ -91,5 +91,5 @@
 - [x] 740 testes aprovados; três travas conferidas na tela com conta temporária e arquivos de teste, sem gravar nada.
 - [ ] Aviso ao entrar e tarefa do dia não foram vistos na tela (a conta de teste não é responsável por empresa); aprendizado da conta não foi confirmado até o fim com extrato real.
 - [ ] Arquivo sem número de conta (PDF em foto, algumas planilhas): conferência pela continuidade do saldo ainda não bloqueia; segue o aviso atual.
-- [ ] Planilhas antigas enviadas na empresa errada continuam guardadas (São Mateus 13/11; vendas em Londrina Dom Bosco, Fazenda Rio Grande e Pinheirinho) — aguardam a Bruna decidir se remove.
+- [x] Removidos os 4 envios antigos na empresa errada (1.047 linhas, sem baixas/ligações), com auditoria e sem órfãos; Bairro Alto = AMEC reconhecido por apelido exato em extratos e planilhas, com recusa em outra empresa.
 - [ ] Central: marcar a empresa como atrasada no placar quando faltar a planilha do dia (hoje aparece no aviso e na tarefa).

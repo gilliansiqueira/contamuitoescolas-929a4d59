@@ -17,6 +17,7 @@ import { buildCardSheetWorkbook } from '@/lib/cardSheetExport';
 import { fmtBRL, fmtDate } from './shared';
 import { useCardCoverage } from '@/hooks/useCardCoverage';
 import { CARD_RECON_START } from '@/lib/cardDeposit';
+import { cardCompanyNames, foreignAliasMessage, ambiguousAliasWarning, type SchoolAliasMatch } from '@/lib/schoolAliases';
 import { omniRowKeySuffix, isOmniCreditRaw } from '@/lib/cardOmniMatch';
 import { CardControlPanel } from './CardControlPanel';
 
@@ -38,6 +39,7 @@ export function CardSheetUploader({ schoolId, kind, onDone }: { schoolId: string
   const [saving, setSaving] = useState(false);
   const [detected, setDetected] = useState<string | null>(null);
   const [merchant, setMerchant] = useState<{ tipo: string; valor: string; status: 'own' | 'other' | 'new'; other_school: string | null }[] | null>(null);
+  const [companyMatch, setCompanyMatch] = useState<SchoolAliasMatch[] | null>(null);
   const qc = useQueryClient();
 
   const pick = async (f: File) => {
@@ -72,6 +74,8 @@ export function CardSheetUploader({ schoolId, kind, onDone }: { schoolId: string
   const wrongKind = !!fileKind && fileKind !== kind;
   const codes: MerchantCode[] = file && adq ? merchantCodes(adq, header, file.rows.slice(headerRow + 1)) : [];
   const codesKey = codes.map(c => `${c.tipo}:${c.valor}`).join(',');
+  const companyNames = file ? cardCompanyNames(header, file.rows.slice(headerRow + 1)) : [];
+  const companyNamesKey = companyNames.join('\n');
   useEffect(() => {
     let active = true; setMerchant(null);
     if (!codesKey || !adq) return;
@@ -79,12 +83,23 @@ export function CardSheetUploader({ schoolId, kind, onDone }: { schoolId: string
     return () => { active = false; };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [codesKey, adq, schoolId]);
+  useEffect(() => {
+    let active = true; setCompanyMatch(null);
+    if (!companyNamesKey) return;
+    db.rpc('school_alias_check', { _school: schoolId, _names: companyNames }).then(({ data, error }: any) => { if (active) setCompanyMatch(error ? [] : (data ?? [])); });
+    return () => { active = false; };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [companyNamesKey, schoolId]);
   const foreign = (merchant ?? []).filter(x => x.status === 'other');
   const fresh = (merchant ?? []).filter(x => x.status === 'new');
   const checking = codes.length > 0 && merchant === null;
+  const companyChecking = companyNames.length > 0 && companyMatch === null;
+  const foreignCompany = (companyMatch ?? []).filter(x => x.status === 'other');
+  const ownCompany = (companyMatch ?? []).filter(x => x.status === 'own');
+  const ambiguousCompany = (companyMatch ?? []).filter(x => x.status === 'ambiguous');
   const docs = file ? (() => { const i = header.map(normKey).findIndex(k => k === 'DOCUMENTO' || k === 'CNPJ'); return i < 0 ? [] : [...new Set(file.rows.slice(headerRow + 1).map(r => String(r?.[i] ?? '').trim()).filter(Boolean))].slice(0, 3); })() : [];
   const today = todaySaoPaulo();
-  const blocked = blockedBase || wrongKind || checking || foreign.length > 0;
+  const blocked = blockedBase || wrongKind || checking || companyChecking || foreign.length > 0 || foreignCompany.length > 0;
 
   const save = async () => {
     if (!res || !file || blocked) return;
@@ -166,6 +181,13 @@ export function CardSheetUploader({ schoolId, kind, onDone }: { schoolId: string
               <p className="mt-1 text-xs">Abra a empresa certa e envie lá. Se a maquininha mudou de empresa, peça à proprietária para liberar.</p>
             </div>
           )}
+          {foreignCompany.length > 0 && (
+            <div className="rounded-md border border-destructive/40 bg-destructive/10 p-2 text-destructive" data-testid="planilha-nome-outra-empresa">
+              <p className="flex items-center gap-1 font-medium"><AlertTriangle className="h-4 w-4" /> {foreignAliasMessage(companyMatch ?? [], 'planilha')}</p>
+            </div>
+          )}
+          {ambiguousCompany.length > 0 && <p className="rounded-md bg-warning/15 p-2 text-xs text-warning">{ambiguousAliasWarning(companyMatch ?? [])}</p>}
+          {!wrongKind && foreign.length === 0 && foreignCompany.length === 0 && ownCompany.length > 0 && <p className="text-xs text-success">Nome da empresa reconhecido neste cadastro: {ownCompany.map(x => x.alias).join(', ')}.</p>}
           {!wrongKind && foreign.length === 0 && merchant && merchant.length > 0 && fresh.length === 0 && <p className="text-xs text-success">Maquininha conferida: o código do arquivo é desta empresa.</p>}
           {kind === 'recebimento' && res.to && !coversToday(res.to, today) && <p className="rounded-md bg-warning/15 p-2 text-xs text-warning">Esta planilha vai só até {fmtDate(res.to)}: ela é gravada, mas não conta como a planilha de hoje.</p>}
           {res.fileTotal !== null && Math.abs(res.diff) >= 0.01 && (
