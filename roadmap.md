@@ -83,3 +83,13 @@
 - [x] Contadores e valores por lote na Central e Fluxo Bancário; Stone e Rede consistentes.
 - [x] Flecha, identificação e cartões restantes no lote; aviso de disponibilidade por empresa.
 - [x] 723 testes aprovados (5 pulados); São Carlos e Bairro Alto nas três telas, celular e aviso de Manaus Centro. Baixa simulada, sem mudar cartões reais.
+
+## Planilhas de cartões obrigatórias e envio sem conta trocada
+- [x] Maquininha reconhecida pelo arquivo; planilha com código de outra empresa recusada (tela + servidor); 7 códigos em duas empresas resolvidos com a Bruna.
+- [x] Extrato: conta aprendida pelo arquivo com confirmação, conta conferida travada, troca automática para a conta certa e recusa de arquivo de outra empresa.
+- [x] Tarefa do dia "Planilha de cartões enviada", aviso ao entrar e pedido da planilha depois de extrato com depósito de cartão.
+- [x] 740 testes aprovados; três travas conferidas na tela com conta temporária e arquivos de teste, sem gravar nada.
+- [ ] Aviso ao entrar e tarefa do dia não foram vistos na tela (a conta de teste não é responsável por empresa); aprendizado da conta não foi confirmado até o fim com extrato real.
+- [ ] Arquivo sem número de conta (PDF em foto, algumas planilhas): conferência pela continuidade do saldo ainda não bloqueia; segue o aviso atual.
+- [ ] Planilhas antigas enviadas na empresa errada continuam guardadas (São Mateus 13/11; vendas em Londrina Dom Bosco, Fazenda Rio Grande e Pinheirinho) — aguardam a Bruna decidir se remove.
+- [ ] Central: marcar a empresa como atrasada no placar quando faltar a planilha do dia (hoje aparece no aviso e na tarefa).
