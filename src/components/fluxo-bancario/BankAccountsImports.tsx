@@ -4,6 +4,10 @@ import { fetchAllRows } from '@/lib/fetchAll';
 import { findSupersededScheduled } from '@/lib/bankStatements/scheduledReplacement';
 import { findProvisionalCharges, isBbCharge, isBbChargeFee, type ChargeRow } from '@/lib/bankStatements/provisionalCharge';
 import { useState, useEffect, useRef } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { CardSheetUploader } from './CardSheetsPanel';
+import { isCardDepositText } from '@/lib/cardDeposit';
+import { todaySaoPaulo } from '@/hooks/useManagementPortfolio';
 import { useQuery } from '@tanstack/react-query';
 import { validateAccountRegistration } from '@/lib/bankStatements/accountRegistration';
 import { ImportGeneration, checkStatementIdentity, resolveHolder, normalizeAccount, resolveBankCode } from '@/lib/bankStatements/identity';
@@ -39,6 +43,9 @@ interface Preview {
   /** Outra conta da empresa que já tem todas as linhas deste arquivo (provável envio na conta errada). */
   otherAccount?: string;
   sicoobPdf?: boolean;
+  /** Banco, agência e conta lidos do arquivo pelo servidor, para completar o cadastro com um clique. */
+  learn?: { bankCode: string; branch: string; account: string } | null;
+  learnOk?: boolean;
 }
 
 const lastDayPrevMonth = (() => { const d = new Date(); const x = new Date(d.getFullYear(), d.getMonth(), 0); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; })();
@@ -75,9 +82,11 @@ export function BankAccountsImports({ schoolId, accounts, txs = [], onViewAuto }
     body.append('payload', JSON.stringify({ ...target, hash, action, ...extra }));
     const { data, error } = await supabase.functions.invoke('bank-statement-import', { body });
     if (error || !data?.ok) {
-      let message = data?.error;
-      if (!message && error && 'context' in error) { try { message = (await error.context.json()).error; } catch { /* safe generic error */ } }
-      throw new Error(message ?? 'Servidor não confirmou o destino. Nada pode ser confirmado; confira o histórico se houve demora.');
+      let message = data?.error; let suggest: string | undefined = data?.suggestAccountId;
+      if (!message && error && 'context' in error) { try { const b = await error.context.json(); message = b.error; suggest = b.suggestAccountId; } catch { /* safe generic error */ } }
+      const err: Error & { suggestAccountId?: string } = new Error(message ?? 'Servidor não confirmou o destino. Nada pode ser confirmado; confira o histórico se houve demora.');
+      err.suggestAccountId = suggest;
+      throw err;
     }
     return data;
   };
@@ -161,6 +170,10 @@ export function BankAccountsImports({ schoolId, accounts, txs = [], onViewAuto }
     toast.success('Saldo informado salvo'); invalidate();
   };
 
+  const [, setNavParams] = useSearchParams();
+  const [cardAsk, setCardAsk] = useState<number | null>(null);
+  /** Arquivo que o servidor disse ser de outra conta desta empresa: a tela troca a conta e confere de novo. */
+  const pendingFile = useRef<File | null>(null);
   const onFile = async (file: File | undefined) => {
     const run = generation.current.invalidate(); setPreview(null);
     if (!file) return;
@@ -422,11 +435,24 @@ export function BankAccountsImports({ schoolId, accounts, txs = [], onViewAuto }
         result.avisos = [...(result.avisos ?? []), 'Este OFX não traz saldo aplicado. Para registrar o aplicado, envie também o PDF do extrato ou informe o saldo pela opção autorizada no histórico.'];
       }
       if (!generation.current.current(run) || destination.current.schoolId !== schoolId || destination.current.accountId !== accountId) return;
-      setPreview({ schoolId, accountId, generation: run, file, hash, result, hashes, existing, kinds, linkRefs, saldoAplicado: '', saldoCalc, fileCharges, otherAccount, sicoobPdf });
+      setPreview({ schoolId, accountId, generation: run, file, hash, result, hashes, existing, kinds, linkRefs, saldoAplicado: '', saldoCalc, fileCharges, otherAccount, sicoobPdf, learn: server?.learn ?? null, learnOk: !!server?.learn });
     } catch (e: any) {
-      toast.error(e.message ?? 'Erro ao ler o arquivo');
+      const target = e?.suggestAccountId && accounts.find(a => a.id === e.suggestAccountId && a.ativa);
+      if (target && generation.current.current(run)) {
+        toast.info(`Este arquivo é da conta "${target.nome}". Troquei a conta para você e estou conferindo de novo.`, { duration: 10000 });
+        pendingFile.current = file; setAccountId(target.id);
+      } else if (/aba Cartões/.test(e?.message ?? '')) {
+        toast.error(e.message, { duration: 12000, action: { label: 'Abrir Cartões', onClick: () => setNavParams(p => { p.set('fbTab', 'cartoes'); return p; }) } });
+      } else toast.error(e.message ?? 'Erro ao ler o arquivo');
     } finally { if (generation.current.current(run)) setBusy(false); }
   };
+
+  useEffect(() => {
+    const f = pendingFile.current;
+    if (!f || !accountId) return;
+    pendingFile.current = null; onFile(f);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [accountId]);
 
   const confirmImport = async () => {
     if (!preview) return;
@@ -435,7 +461,11 @@ export function BankAccountsImports({ schoolId, accounts, txs = [], onViewAuto }
       toast.error('A importação está bloqueada porque a leitura não fecha com o saldo do banco.');
       return;
     }
-    if (preview.otherAccount && !window.confirm(`Este arquivo parece ser da conta "${preview.otherAccount}": todos os lançamentos dele já existem lá.\n\nImportar mesmo assim na conta "${accounts.find(a => a.id === preview.accountId)?.nome ?? 'escolhida'}"?`)) return;
+    if (preview.otherAccount) {
+      // Evidência completa (todas as linhas já estão em outra conta): a equipe não importa; só a proprietária pode insistir.
+      if (!isSuperAdmin) return toast.error(`Este arquivo é da conta "${preview.otherAccount}": todos os lançamentos dele já existem lá. Nada foi importado.`, { duration: 12000 });
+      if (!window.confirm(`Este arquivo parece ser da conta "${preview.otherAccount}": todos os lançamentos dele já existem lá.\n\nImportar mesmo assim na conta "${accounts.find(a => a.id === preview.accountId)?.nome ?? 'escolhida'}"?`)) return;
+    }
     setBusy(true);
     const { file, hash, result, hashes, existing, kinds } = preview;
     try {
@@ -454,6 +484,7 @@ export function BankAccountsImports({ schoolId, accounts, txs = [], onViewAuto }
           linhas_arquivo: result.formato === 'ofx' ? result.transactions.filter(t => !t.futuro).slice(0, 5000).map(t => ({ data: t.data, tipo: t.tipo, valor: t.valor })) : undefined },
         rows: novos.map(({ t, h, k }) => ({ data: t.data, descricao: t.descricao, valor: t.valor, tipo: t.tipo, bank_ref: t.bankRef ?? null, dedup_hash: h, movement_kind: k, is_forecast: !!t.futuro })),
         links: preview.linkRefs ?? [],
+        learnIdentity: !!(preview.learn && preview.learnOk),
       });
       if (preview.sicoobPdf || (result.formato === 'ofx' && isSicoobBank(result.banco))) {
         try { const n = await enrichSicoob(result, preview.schoolId, preview.accountId); if (n) toast.info(`${n} nome(s) completado(s) em lançamentos já existentes`); }
@@ -468,6 +499,14 @@ export function BankAccountsImports({ schoolId, accounts, txs = [], onViewAuto }
         const trN = novos.filter(n => n.k === 'transferencia').length; if (trN) toast.info(`${trN} lançamento(s) pré-marcados como transferência entre contas`);
         toast.success(counts ? `${counts.inseridas} lançamentos importados · ${counts.duplicadas} já existiam` : 'Importação confirmada. Confira as quantidades no histórico.',
           autoN && onViewAuto ? { duration: 10000, action: { label: 'Ver', onClick: () => onViewAuto(imp.id, result.transactions.reduce((m, t) => t.data < m ? t.data : m, '9999-12-31'), result.transactions.reduce((m, t) => t.data > m ? t.data : m, '0000-01-01')) } } : undefined); }
+      // Extrato com depósito de cartão: a planilha de recebimentos do dia é obrigatória — pede na hora se ainda não chegou.
+      try {
+        const nCartao = novos.filter(n => !n.t.futuro && n.t.tipo === 'entrada' && isCardDepositText(n.t.descricao)).length;
+        if (nCartao > 0) {
+          const { data: req } = await db.rpc('card_sheets_required', { _school: preview.schoolId, _day: todaySaoPaulo() });
+          if (((req ?? []) as any[]).some(r => !r.sent)) setCardAsk(nCartao);
+        }
+      } catch { /* o aviso é complementar; a tarefa do dia continua cobrando */ }
       setPreview(null); invalidate();
     } catch (e: any) {
       toast.error(e.message ?? 'Erro ao importar');
@@ -499,6 +538,7 @@ export function BankAccountsImports({ schoolId, accounts, txs = [], onViewAuto }
     window.open(data.signedUrl, '_blank');
   };
 
+  const locked = !!form?.id && !isSuperAdmin && !!accounts.find(a => a.id === form.id)?.identity_verified;
   const p = preview?.result;
   const pEnt = p?.transactions.filter(t => t.tipo === 'entrada').reduce((s, t) => s + t.valor, 0) ?? 0;
   const pSai = p?.transactions.filter(t => t.tipo === 'saida').reduce((s, t) => s + t.valor, 0) ?? 0;
@@ -516,7 +556,7 @@ export function BankAccountsImports({ schoolId, accounts, txs = [], onViewAuto }
             <tbody>
               {accounts.map(a => (
                 <tr key={a.id} className={`border-t border-border ${a.ativa ? '' : 'opacity-50'}`}>
-                  <td className="py-2 font-medium">{a.nome}{a.extrato_esporadico && <span className="ml-1 rounded bg-warning/15 px-1.5 text-[10px] font-semibold text-warning-foreground">Extrato esporádico</span>}{a.has_auto_invest && <span className="ml-1 rounded bg-info/15 px-1.5 text-[10px] font-semibold text-info">Aplicação automática · {fmtBRL(Number(a.auto_invest_saldo_inicial ?? 0))}</span>}</td><td>{a.banco}</td><td>{[a.agencia, a.conta].filter(Boolean).join(' / ')}</td>
+                  <td className="py-2 font-medium">{a.nome}{a.identity_verified && <span className="ml-1 rounded bg-success/15 px-1.5 text-[10px] font-semibold text-success" title="Banco, agência e conta conferidos pelo extrato. Arquivo de outra conta é recusado.">Conta conferida</span>}{a.extrato_esporadico && <span className="ml-1 rounded bg-warning/15 px-1.5 text-[10px] font-semibold text-warning-foreground">Extrato esporádico</span>}{a.has_auto_invest && <span className="ml-1 rounded bg-info/15 px-1.5 text-[10px] font-semibold text-info">Aplicação automática · {fmtBRL(Number(a.auto_invest_saldo_inicial ?? 0))}</span>}</td><td>{a.banco}</td><td>{[a.agencia, a.conta].filter(Boolean).join(' / ')}</td>
                   <td className="text-right tabular-nums">{fmtBRL(Number(a.saldo_inicial))}</td><td>{fmtDate(a.saldo_inicial_data)}</td>
                   <td className="text-right">
                     <Button size="sm" variant="ghost" onClick={() => setForm({ id: a.id, nome: a.nome, banco: a.banco, agencia: a.agencia ?? '', conta: a.conta ?? '', bankCode: a.bank_code ?? '', holderDocument: a.holder_document ?? '', holderEntityId: a.holder_entity_id ?? '', saldo: String(a.saldo_inicial).replace('.', ','), saldoData: a.saldo_inicial_data ?? '', auto: !!a.has_auto_invest, autoSaldo: String(a.auto_invest_saldo_inicial ?? 0).replace('.', ','), autoData: a.auto_invest_saldo_data ?? '', esporadico: !!a.extrato_esporadico })}><Pencil className="h-4 w-4" /></Button>
@@ -579,7 +619,8 @@ export function BankAccountsImports({ schoolId, accounts, txs = [], onViewAuto }
           }}><Download className="mr-1 h-4 w-4" />Baixar modelo Excel</Button>
           {isSuperAdmin && <Button variant="outline" size="sm" disabled={!accountId || busy} onClick={informManualBalance}>Informar saldo da conta numa data</Button>}
         </div>
-        <p className="mt-2 text-xs text-muted-foreground">Aceita OFX, CSV, Excel e PDF (inclusive com senha ou por imagem), como antes. Quando o arquivo mostra banco, agência ou conta diferentes da conta escolhida, a importação é impedida; se não der para conferir, aparece só um aviso. Use "Informar saldo" apenas como último recurso: o valor serve só como saldo conferido e não cria lançamentos.</p>
+        <p className="mt-2 rounded-md border border-warning/40 bg-warning/10 p-2 text-sm font-medium text-foreground">Extratos e planilhas de cartões são enviados todos os dias.</p>
+        <p className="mt-2 text-xs text-muted-foreground">Aceita OFX, CSV, Excel e PDF (inclusive com senha ou por imagem), como antes. Ninguém precisa digitar agência e conta: no primeiro envio a plataforma lê esses dados no arquivo e pede só a confirmação. Depois disso, arquivo de outra conta ou de outra empresa é recusado; se o arquivo for de outra conta desta empresa, a tela troca a conta sozinha. Se não der para conferir, aparece só um aviso. Use "Informar saldo" apenas como último recurso: o valor serve só como saldo conferido e não cria lançamentos.</p>
       </section>
 
       <section className="rounded-xl border border-border bg-card p-4">
@@ -627,12 +668,12 @@ export function BankAccountsImports({ schoolId, accounts, txs = [], onViewAuto }
           {form && (
             <div className="grid grid-cols-2 gap-3">
               <div className="col-span-2"><Label>Nome</Label><Input value={form.nome} onChange={e => setForm({ ...form, nome: e.target.value })} placeholder="Ex.: Sicredi principal" /></div>
-              <div className="col-span-2"><Label>Banco</Label><Input value={form.banco} onChange={e => setForm({ ...form, banco: e.target.value })} placeholder="Ex.: Stone, Banco do Brasil" /></div>
-              <div><Label>Código do banco (automático para banco conhecido)</Label><Input maxLength={3} value={form.bankCode} onChange={e => setForm({ ...form, bankCode: e.target.value })} placeholder="237" /></div>
+              <div className="col-span-2"><Label>Banco</Label><Input disabled={locked} value={form.banco} onChange={e => setForm({ ...form, banco: e.target.value })} placeholder="Ex.: Stone, Banco do Brasil" />{locked && <p className="mt-1 text-xs text-muted-foreground">Banco, agência e conta foram conferidos pelo extrato. Só a proprietária pode alterar.</p>}</div>
+              <div><Label>Código do banco (automático para banco conhecido)</Label><Input disabled={locked} maxLength={3} value={form.bankCode} onChange={e => setForm({ ...form, bankCode: e.target.value })} placeholder="237" /></div>
               <div><Label>CPF/CNPJ autorizado do titular (opcional)</Label><Input value={form.holderDocument} onChange={e => setForm({ ...form, holderDocument: e.target.value })} /></div>
               {entities.length > 0 && <div className="col-span-2"><Label>Titular específico desta conta (opcional)</Label><Select value={form.holderEntityId || 'none'} onValueChange={v => setForm({ ...form, holderEntityId: v === 'none' ? '' : v })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="none">Usar documento específico da conta</SelectItem>{entities.map(e => <SelectItem key={e.id} value={e.id}>{e.nome}</SelectItem>)}</SelectContent></Select></div>}
-              <div><Label>Agência</Label><Input value={form.agencia} onChange={e => setForm({ ...form, agencia: e.target.value })} />{accountNumberIssue(form.agencia) && <p className={`mt-1 text-xs ${accountNumberIssue(form.agencia)!.level === 'block' ? 'text-destructive' : 'text-warning'}`}>{accountNumberIssue(form.agencia)!.message}</p>}</div>
-              <div><Label>Conta</Label><Input value={form.conta} onChange={e => setForm({ ...form, conta: e.target.value })} />{accountNumberIssue(form.conta) && <p className={`mt-1 text-xs ${accountNumberIssue(form.conta)!.level === 'block' ? 'text-destructive' : 'text-warning'}`}>{accountNumberIssue(form.conta)!.message}</p>}</div>
+              <div><Label>Agência</Label><Input disabled={locked} value={form.agencia} onChange={e => setForm({ ...form, agencia: e.target.value })} />{accountNumberIssue(form.agencia) && <p className={`mt-1 text-xs ${accountNumberIssue(form.agencia)!.level === 'block' ? 'text-destructive' : 'text-warning'}`}>{accountNumberIssue(form.agencia)!.message}</p>}</div>
+              <div><Label>Conta</Label><Input disabled={locked} value={form.conta} onChange={e => setForm({ ...form, conta: e.target.value })} />{accountNumberIssue(form.conta) && <p className={`mt-1 text-xs ${accountNumberIssue(form.conta)!.level === 'block' ? 'text-destructive' : 'text-warning'}`}>{accountNumberIssue(form.conta)!.message}</p>}</div>
               {(!resolveBankCode(form.banco, form.bankCode) || !normalizeAccount(form.agencia) || !normalizeAccount(form.conta)) && <p className="col-span-2 text-xs text-muted-foreground">Caixa e saldos podem ser salvos normalmente. Para importar extratos, complete banco, agência e conta.</p>}
               <div><Label>Saldo inicial</Label><Input value={form.saldo} onChange={e => setForm({ ...form, saldo: e.target.value })} placeholder="1.500,50" /></div>
               <div><Label>Data do saldo (fim do dia)</Label><Input type="date" value={form.saldoData} onChange={e => setForm({ ...form, saldoData: e.target.value })} /></div>
@@ -669,6 +710,13 @@ export function BankAccountsImports({ schoolId, accounts, txs = [], onViewAuto }
                 <div className="rounded-lg bg-muted/40 p-2"><p className="text-xs text-muted-foreground">Entradas</p><p className="font-semibold text-success">{fmtBRL(pEnt)}</p></div>
                 <div className="rounded-lg bg-muted/40 p-2"><p className="text-xs text-muted-foreground">Saídas</p><p className="font-semibold text-destructive">{fmtBRL(pSai)}</p></div>
               </div>
+              {preview.learn && (
+                <label className="flex items-start gap-2 rounded-md border border-primary/40 bg-primary/5 p-2 text-sm" data-testid="aprender-conta">
+                  <Checkbox className="mt-0.5" checked={!!preview.learnOk} onCheckedChange={v => setPreview({ ...preview, learnOk: !!v })} />
+                  <span>Este arquivo é do banco <strong>{preview.learn.bankCode}</strong>{preview.learn.branch ? <>, agência <strong>{preview.learn.branch}</strong></> : null}, conta <strong>{preview.learn.account}</strong>. Esta é a conta "<strong>{accName.get(accountId)}</strong>"?
+                    <span className="block text-xs text-muted-foreground">Marcado: a plataforma guarda esses dados no cadastro e passa a recusar arquivo de outra conta aqui. Desmarque se não tiver certeza.</span></span>
+                </label>
+              )}
               {p.saldoFinalInformado !== undefined && <p className="text-xs text-muted-foreground">Saldo final informado pelo banco: {fmtBRL(p.saldoFinalInformado)}</p>}
               {p.saldoAtualCabecalho !== undefined && p.saldoAtualCabecalho !== p.saldoFinalInformado && <p className="text-xs text-muted-foreground">Saldo atual no cabeçalho: {fmtBRL(p.saldoAtualCabecalho)} — não usado para criar lançamento.</p>}
               {preview.saldoCalc !== undefined && p.saldoFinalInformado !== undefined && p.saldoComAplicacaoInformado === undefined && p.saldoFinalInformado - preview.saldoCalc >= 0.01 && (
@@ -714,6 +762,15 @@ export function BankAccountsImports({ schoolId, accounts, txs = [], onViewAuto }
             <Button variant="outline" disabled={busy} onClick={() => setPreview(null)}>Cancelar</Button>
             <Button disabled={busy || !!p?.bloqueiaImportacao} onClick={confirmImport}>{p?.bloqueiaImportacao ? 'Importação bloqueada' : busy ? 'Importando…' : 'Confirmar importação'}</Button>
           </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={cardAsk !== null} onOpenChange={o => !o && setCardAsk(null)}>
+        <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto border-4 border-warning/60">
+          <DialogHeader><DialogTitle>Falta a planilha de cartões de hoje</DialogTitle></DialogHeader>
+          <p className="text-sm">Este extrato trouxe <strong>{cardAsk}</strong> depósito(s) de cartão. A planilha de recebimentos da maquininha é obrigatória todos os dias, como o extrato. Envie agora:</p>
+          <CardSheetUploader schoolId={schoolId} kind="recebimento" onDone={() => { setCardAsk(null); toast.success('Planilha de cartões enviada.'); }} />
+          <DialogFooter><Button variant="outline" onClick={() => setCardAsk(null)}>Enviar depois</Button></DialogFooter>
         </DialogContent>
       </Dialog>
 

@@ -94,3 +94,7 @@ export const sheetRowCounts = (situacao?: string | null) => !situacao || situaca
 
 /** Depósito coberto com cartão em aberto não pode ser conciliado inteiro: a baixa é cartão por cartão. */
 export const blocksWholeReconcile = (c?: CardCoverage | null) => !!c?.group_id && c.cards_open > 0;
+
+/** Texto de depósito de cartão no extrato (espelho de `card_like` no servidor). Só para avisos: nunca classifica nem calcula. */
+export const isCardDepositText = (d: string | null | undefined) =>
+  /(stone|redecard|rede cart|receb[ií]vel de cart|recebimento vendas|\bcr\s*(cmp|compras|cp)\b|domicilio cartao|antecip|\b(visa|master|mastercard|mstd|elo|amex|maestro|hipercard)\b)/i.test(d ?? '');

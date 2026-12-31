@@ -9,7 +9,7 @@ import {
 } from '@/hooks/useManagementPortfolio';
 import { defaultReportMonth } from '@/lib/reportMonth';
 import {
-  oldPendencies, reportAlert, isOverdueRequest, managerAlerts, buildScoreboard, hourSaoPaulo, OLD_PENDENCY_DAYS, isTimedTaskOverdue, minutesSaoPaulo, moneyAlerts, onlyMine, bankApiAlerts, erpAlerts, myTaskAlerts,
+  oldPendencies, reportAlert, isOverdueRequest, managerAlerts, buildScoreboard, hourSaoPaulo, OLD_PENDENCY_DAYS, isTimedTaskOverdue, minutesSaoPaulo, moneyAlerts, onlyMine, bankApiAlerts, erpAlerts, myTaskAlerts, cardSheetAlerts,
 } from '@/lib/teamAlerts';
 import { useMyDay } from '@/hooks/useMyDay';
 import { logActivity } from '@/lib/teamActivity';
@@ -48,8 +48,8 @@ export function useTeamAlerts(enabled: boolean) {
     queryKey: ['daily_task_timed', today, mineIds.join(',')], enabled: enabled && mineIds.length > 0, refetchInterval: 5 * 60_000,
     queryFn: async () => {
       await (supabase as any).rpc('ensure_daily_tasks_bulk', { _school_ids: mineIds, _day: today });
-      const { data } = await (supabase as any).from('daily_task_checklist').select('id,school_id,label,due_time,status')
-        .eq('day', today).in('school_id', mineIds).not('due_time', 'is', null);
+      const { data } = await (supabase as any).from('daily_task_checklist').select('id,school_id,label,due_time,status,task_key')
+        .eq('day', today).in('school_id', mineIds).or('due_time.not.is.null,task_key.eq.planilha_cartoes');
       return (data ?? []) as any[];
     },
   });
@@ -99,6 +99,7 @@ export function useTeamAlerts(enabled: boolean) {
     alerts.unshift(...onlyMine(bankApiAlerts(bankApi, schoolName, today), mineIdSet));
     { const e = erpAlerts(erpConns, schoolName); alerts.unshift(...(isSuperAdmin ? e : onlyMine(e, mineIdSet))); }
     alerts.unshift(...myTaskAlerts(myTasks, uid, today));
+    alerts.unshift(...cardSheetAlerts(timed, schoolName));
     const mins = minutesSaoPaulo();
     for (const t of timed) {
       if (isTimedTaskOverdue(t, mins)) alerts.push({ key: `timed-${t.id}`, tone: 'late', schoolId: t.school_id, text: `${schoolName.get(t.school_id) ?? 'Empresa'}: ${t.label}` });
@@ -124,7 +125,7 @@ export function useTeamAlerts(enabled: boolean) {
   }, [user?.id, isSuperAdmin, rows, daily, backlog, names, dueDate, supervised, requests, today, month, timed, tick, myDay, acks, bankApi, erpConns, myTasks]);
 }
 
-interface Props { schools: School[]; onOpenSchool: (s: School) => void; onOpenCenter: () => void }
+interface Props { schools: School[]; onOpenSchool: (s: School, bankTab?: string) => void; onOpenCenter: () => void }
 
 export function TeamAlerts({ schools, onOpenSchool, onOpenCenter }: Props) {
   const { user, isAdmin } = useAuth() as any;
@@ -152,7 +153,7 @@ export function TeamAlerts({ schools, onOpenSchool, onOpenCenter }: Props) {
     qc.invalidateQueries({ queryKey: ['team_alert_acks', user?.id, today] });
   };
   const dismiss = async () => { logActivity('popup_entendi'); setPopup(false); await (supabase as any).from('team_alert_dismissals').upsert({ user_id: user.id, dia: today }); };
-  const open = (id?: string, key?: string) => { if (id) logActivity('aviso_clicado', { schoolId: id, ref: key }); const s = id && schools.find(x => x.id === id); if (s) { setPopup(false); onOpenSchool(s); } };
+  const open = (id?: string, key?: string) => { if (id) logActivity('aviso_clicado', { schoolId: id, ref: key }); const s = id && schools.find(x => x.id === id); if (s) { setPopup(false); onOpenSchool(s, key?.startsWith('cards-') ? 'cartoes' : undefined); } };
   const toneCls = (t: Alert['tone']) => t === 'late' ? 'border-l-destructive bg-destructive/10' : t === 'team' ? 'border-l-info bg-info/10' : 'border-l-warning bg-warning/10';
   const list = (
     <ul className="max-h-[55vh] space-y-1.5 overflow-y-auto">

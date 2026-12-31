@@ -117,6 +117,9 @@ const settingsTabsBase: { key: Tab; label: string; adminOnly?: boolean }[] = [
 const SIDEBAR_COLLAPSED_KEY = 'cm-sidebar-collapsed';
 
 const Index = () => {
+  const [, setNavParams] = useSearchParams();
+  /** Abre a empresa já numa aba do Fluxo Bancário (ex.: aviso de planilha de cartões → aba Cartões). */
+  const openSchoolAt = (s: any, bankTab?: string) => { if (bankTab) setNavParams(p => { p.set('fbTab', bankTab); p.set('openBank', '1'); return p; }); setSchool(s); };
   const { isPresentationMode } = usePresentation();
   const { isDemo, demoSchoolId } = useDemoMode();
   const { isAdmin: realIsAdmin, isSuperAdmin, isAdminAll, profile, accessibleSchoolIds, signOut } = useAuth();
@@ -140,7 +143,7 @@ const Index = () => {
     }
   }, [isDemo, school, isAdminAll, accessibleSchoolIds, allSchools]);
 
-  const notice = isAdmin && !isPresentationMode ? <><TeamDeadlineNotice onOpenSchool={id => { const s = allSchools.find((x: any) => x.id === id); if (s) setSchool(s); }} /><TeamAlerts schools={allSchools} onOpenSchool={setSchool} onOpenCenter={() => setSchool(null)} /><AfternoonBankCheck schools={allSchools} onOpenSchool={setSchool} /><HelpCenter /></> : null;
+  const notice = isAdmin && !isPresentationMode ? <><TeamDeadlineNotice onOpenSchool={id => { const s = allSchools.find((x: any) => x.id === id); if (s) setSchool(s); }} /><TeamAlerts schools={allSchools} onOpenSchool={openSchoolAt} onOpenCenter={() => setSchool(null)} /><AfternoonBankCheck schools={allSchools} onOpenSchool={setSchool} /><HelpCenter /></> : null;
 
   if (!school) {
     return (
@@ -210,8 +213,10 @@ function IndexBody({
 }: IndexBodyProps) {
   const { isSuperAdmin } = useAuth();
   const [appModule, setAppModule] = useState<AppModule>('projecao');
-  const [cardParams] = useSearchParams();
-  const [activeTab, setActiveTab] = useState<Tab>(() => cardParams.get('cardGroup') ? 'bank_flow' : 'dashboard');
+  const [cardParams, setCardParams] = useSearchParams();
+  const [activeTab, setActiveTab] = useState<Tab>(() => cardParams.get('cardGroup') || cardParams.get('openBank') ? 'bank_flow' : 'dashboard');
+  const openBank = cardParams.get('openBank');
+  useEffect(() => { if (!openBank) return; setActiveTab('bank_flow'); setCardParams(p => { p.delete('openBank'); return p; }, { replace: true }); }, [openBank]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { setHelpScreen(activeTab); return () => setHelpScreen(null); }, [activeTab]);
   const [realizadoView, setRealizadoView] = useState<RealizadoView>('relatorio');
   useEffect(() => { window.dispatchEvent(new Event('app:screen-change')); }, [activeTab, appModule, realizadoView, school.id]);

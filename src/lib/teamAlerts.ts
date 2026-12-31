@@ -169,3 +169,13 @@ export function myTaskAlerts(
   return tasks.filter(t => uid && t.assignee_id === uid && t.status !== 'concluida' && !!t.due_date && t.due_date <= today)
     .map(t => ({ key: `task-${t.id}`, tone: (t.due_date! < today ? 'late' : 'warn') as 'late' | 'warn', schoolId: t.school_id ?? undefined, text: `Tarefa: ${t.title}` }));
 }
+
+/** Planilha de cartões do dia ainda não enviada (tarefa automática `planilha_cartoes` em aberto). Obrigatória todo dia útil. */
+export function cardSheetAlerts(
+  tasks: { school_id: string; task_key?: string | null; status: string }[], schoolName: Map<string, string>,
+): MoneyAlert[] {
+  return tasks.filter(t => t.task_key === 'planilha_cartoes' && t.status === 'open').map(t => ({
+    key: `cards-${t.school_id}`, tone: 'late' as const, schoolId: t.school_id,
+    text: `${schoolName.get(t.school_id) ?? 'Empresa'}: falta enviar a planilha de cartões de hoje — obrigatória todos os dias, como o extrato`,
+  }));
+}

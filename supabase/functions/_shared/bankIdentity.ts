@@ -153,6 +153,23 @@ export function checkStatementIdentity(identity: StatementIdentity | undefined, 
   if (opts.sharedRegistration) warnings.push('Existe outro cadastro com o mesmo banco, agência e conta. A importação segue; confira o vínculo das contas.');
   return { verified: !unconfirmed.length && !registered.holder_conflict && !opts.sharedRegistration && amb.size === 0, warnings, fields };
 }
+/**
+ * Identity strong enough to learn an account from, or to prove the file belongs to another one:
+ * unambiguous header with a known bank code and an account number of at least 5 significant digits (shorter values may be export placeholders).
+ */
+export function strongFileIdentity(identity: StatementIdentity | undefined): { bankCode: string; branch: string; account: string } | null {
+  if (!identity || identity.ambiguous || identity.ambiguousFields?.length) return null;
+  const bankCode = fileBankCode(identity.bankCode), account = normalizeAccount(identity.account);
+  if (!KNOWN_BANK_CODES.has(bankCode) || account.replace(/^0+/, '').length < 5) return null;
+  return { bankCode, branch: normalizeAccount(identity.branch), account };
+}
+/** The registration can be completed from the file: nothing diverges and the account number is not registered yet. */
+export function canLearnIdentity(check: IdentityCheck, alreadyVerified: boolean | undefined): boolean {
+  if (alreadyVerified) return false;
+  const f = check.fields;
+  if (f.bankCode === 'uncertain' || f.branch === 'uncertain' || f.account !== 'missing') return false;
+  return true;
+}
 /** A stale analysis must never replace the preview for a newer destination/file. */
 export class ImportGeneration {
   private version = 0;

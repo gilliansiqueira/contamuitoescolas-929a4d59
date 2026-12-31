@@ -171,3 +171,60 @@ export function suspectLines(res: CardSheetResult, useBruto: boolean): CardRow[]
 export function incoherentLines(res: CardSheetResult): CardRow[] {
   return res.rows.filter(r => r.bruto !== null && r.liquido !== null && r.bruto > 0 && r.liquido > r.bruto + 0.01);
 }
+
+/** Mesma normalização do servidor (`card_norm_key`): maiúsculas, sem acento, pontuação vira espaço. */
+export const normKey = (s: unknown) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim();
+
+/** Reconhece a maquininha pelo cabeçalho do arquivo; null = formato desconhecido (a pessoa escolhe). */
+export function detectAcquirer(header: unknown[]): string | null {
+  const h = new Set(header.map(normKey).filter(Boolean));
+  const all = (...k: string[]) => k.every(x => h.has(x));
+  if (h.has('STONE ID') || h.has('STONECODE')) return 'Stone';
+  if (all('PAGADOR', 'LIQUIDACAO', 'PAGAMENTO')) return 'Omni';
+  if (h.has('NSU CV') && h.has('RESUMO DE VENDAS NUMERO DO LOTE')) return 'Rede';
+  if (h.has('CODIGO DE RECEBIMENTO') || h.has('CODIGO DO PAGAMENTO CASHOUT') || h.has('IDENTIFICACAO DA MAQUININHA')) return 'PagSeguro';
+  if (h.has('NUMERO DO COMPROVANTE DE VENDAS CV')) return 'Getnet';
+  if (all('CODIGO DO PEDIDO', 'NUMERO DO TERMINAL') && (h.has('COMPROVANTE DA VENDA') || h.has('COMPROVANTE DE VENDA'))) return 'Sicredi';
+  if (all('NUMERO DA FATURA', 'DATA DE CREDITO')) return 'Asaas';
+  return null;
+}
+
+/** Tipo do relatório pelo cabeçalho (recebimentos × vendas); null = não dá para afirmar. */
+export function detectSheetKind(adquirente: string, header: unknown[]): 'recebimento' | 'venda' | null {
+  const h = new Set(header.map(normKey).filter(Boolean));
+  switch (adquirente) {
+    case 'Stone': return h.has('DATA DE VENCIMENTO') ? 'recebimento' : h.has('N DE SERIE') || h.has('MEIO DE CAPTURA') ? 'venda' : null;
+    case 'Rede': return h.has('DATA DO RECEBIMENTO') ? 'recebimento' : h.has('STATUS DA VENDA') ? 'venda' : null;
+    case 'PagSeguro': return h.has('CODIGO DE RECEBIMENTO') ? 'recebimento' : h.has('DATA DA TRANSACAO') ? 'venda' : null;
+    case 'Sicredi': return h.has('STATUS DO PAGAMENTO DA VENDA') ? 'venda' : h.has('DATA DE PAGAMENTO') && h.has('CODIGO DE PAGAMENTO') ? 'recebimento' : null;
+    case 'Omni': return 'venda';
+    case 'Asaas': return 'recebimento';
+    default: return null;
+  }
+}
+
+export interface MerchantCode { tipo: 'stonecode' | 'estabelecimento' | 'documento'; valor: string }
+/** Códigos que identificam a empresa dona da maquininha (espelho de `card_merchant_codes` no servidor). */
+export function merchantCodes(adquirente: string, header: unknown[], rows: unknown[][]): MerchantCode[] {
+  const keys = header.map(normKey);
+  const col = (...names: string[]) => { for (const n of names) { const i = keys.indexOf(n); if (i >= 0) return i; } return -1; };
+  const spec: [MerchantCode['tipo'], number, boolean] | null =
+    adquirente === 'Stone' ? ['stonecode', col('STONECODE'), false]
+    : adquirente === 'Rede' || adquirente === 'Sicredi' ? ['estabelecimento', col('ESTABELECIMENTO', 'NUMERO DO ESTABELECIMENTO', 'CODIGO DO ESTABELECIMENTO'), true]
+    : adquirente === 'PagSeguro' ? ['documento', col('CNPJ'), false] : null;
+  if (!spec || spec[1] < 0) return [];
+  const out = new Set<string>();
+  for (const r of rows) {
+    let v = String(idText(r?.[spec[1]]) ?? '').replace(/\D/g, '');
+    if (spec[2]) v = v.replace(/^0+/, '');
+    if (v.length >= 5) out.add(v);
+  }
+  return [...out].sort().map(valor => ({ tipo: spec[0], valor }));
+}
+
+/** Planilha de recebimentos antiga não vale como a planilha de hoje (mesma folga de 4 dias do servidor). */
+export const coversToday = (periodTo: string | null, today: string) => {
+  if (!periodTo) return true;
+  const d = new Date(`${today}T12:00:00Z`); d.setUTCDate(d.getUTCDate() - 4);
+  return periodTo >= d.toISOString().slice(0, 10);
+};

@@ -1212,6 +1212,20 @@
       "when": 1798746030292,
       "tag": "0172_card_pending_lots_independent_bank_status",
       "breakpoints": true
+    },
+    {
+      "idx": 173,
+      "version": "7",
+      "when": 1798747058111,
+      "tag": "0173_card_merchant_guard_and_daily_sheet_task",
+      "breakpoints": true
+    },
+    {
+      "idx": 174,
+      "version": "7",
+      "when": 1798747178413,
+      "tag": "0174_bank_identity_learn_and_lock",
+      "breakpoints": true
     }
   ]
 }

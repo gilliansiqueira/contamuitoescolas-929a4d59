@@ -1560,6 +1560,48 @@ export type Database = {
           },
         ]
       }
+      card_merchant_ids: {
+        Row: {
+          adquirente: string
+          created_at: string
+          created_by: string | null
+          id: string
+          origem_upload_id: string | null
+          school_id: string
+          tipo: string
+          valor: string
+        }
+        ComputedFields: never
+        Insert: {
+          adquirente: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          origem_upload_id?: string | null
+          school_id: string
+          tipo: string
+          valor: string
+        }
+        Update: {
+          adquirente?: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          origem_upload_id?: string | null
+          school_id?: string
+          tipo?: string
+          valor?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "card_merchant_ids_school_id_fkey"
+            columns: ["school_id"]
+            isOneToOne: false
+            referencedRelation: "schools"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       card_row_settlements: {
         Row: {
           adquirente: string
@@ -9338,12 +9380,37 @@ export type Database = {
       }
       bank_identity_file_code: { Args: { _v: string }; Returns: string }
       bank_identity_norm: { Args: { v: string }; Returns: string }
+      bank_identity_owner: {
+        Args: {
+          _account: string
+          _bank: string
+          _branch: string
+          _number: string
+          _school: string
+        }
+        Returns: {
+          account_id: string
+          account_name: string
+          same_school: boolean
+          school_name: string
+        }[]
+      }
       bank_import_allowed: {
         Args: { _account: string; _school: string }
         Returns: boolean
       }
       bank_import_guard_enforced: {
         Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
+      bank_learn_account_identity: {
+        Args: {
+          _account: string
+          _bank: string
+          _branch: string
+          _number: string
+          _user: string
+        }
         Returns: boolean
       }
       bank_registered_code: {
@@ -9438,6 +9505,22 @@ export type Database = {
           unsupported_rows: number
         }[]
       }
+      card_merchant_check: {
+        Args: { _adquirente: string; _codes: Json; _school: string }
+        Returns: {
+          other_school: string
+          status: string
+          tipo: string
+          valor: string
+        }[]
+      }
+      card_merchant_codes: {
+        Args: { _adq: string; _raw: Json }
+        Returns: {
+          tipo: string
+          valor: string
+        }[]
+      }
       card_money: { Args: { _j: Json }; Returns: number }
       card_norm_key: { Args: { _k: string }; Returns: string }
       card_pending_cards: {
@@ -9490,6 +9573,13 @@ export type Database = {
           _school: string
         }
         Returns: number
+      }
+      card_sheets_required: {
+        Args: { _day: string; _school: string }
+        Returns: {
+          adquirente: string
+          sent: boolean
+        }[]
       }
       card_text: { Args: { _j: Json }; Returns: string }
       client_pending_outflows: {
@@ -9817,6 +9907,7 @@ export type Database = {
         Args: { _obs: string; _texto: string; _tx_id: string }
         Returns: undefined
       }
+      school_uses_cards: { Args: { _school: string }; Returns: boolean }
       set_bank_import_guard_enforced: {
         Args: { _enabled: boolean }
         Returns: boolean

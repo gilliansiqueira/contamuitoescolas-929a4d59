@@ -2,12 +2,12 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
 import { applyStartCut } from './start.ts';
 import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors';
 import { z } from 'npm:zod@3.23.8';
-import { checkStatementIdentity, resolveHolder, IdentityMismatchError } from '../_shared/bankIdentity.ts';
+import { checkStatementIdentity, resolveHolder, IdentityMismatchError, strongFileIdentity, canLearnIdentity } from '../_shared/bankIdentity.ts';
 import { readIdentity, checkFileReading } from './header.ts';
 import { bankReadingIssue } from '../_shared/bankReadingGuard.ts';
 
 const response = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
-const schema = z.object({ schoolId: z.string().uuid(), accountId: z.string().uuid(), action: z.enum(['validate', 'confirm']), hash: z.string().regex(/^[a-f0-9]{64}$/), metadata: z.record(z.unknown()).optional(), rows: z.array(z.record(z.unknown())).max(20000).optional(), links: z.array(z.object({ id: z.string().uuid(), bankRef: z.string().max(255), replace: z.boolean().optional(), expectedBankRef: z.string().max(255).optional() })).max(20000).optional() });
+const schema = z.object({ schoolId: z.string().uuid(), accountId: z.string().uuid(), action: z.enum(['validate', 'confirm']), learnIdentity: z.boolean().optional(), hash: z.string().regex(/^[a-f0-9]{64}$/), metadata: z.record(z.unknown()).optional(), rows: z.array(z.record(z.unknown())).max(20000).optional(), links: z.array(z.object({ id: z.string().uuid(), bankRef: z.string().max(255), replace: z.boolean().optional(), expectedBankRef: z.string().max(255).optional() })).max(20000).optional() });
 
 Deno.serve(async req => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
@@ -52,6 +52,21 @@ Deno.serve(async req => {
       if (error instanceof IdentityMismatchError) return response({ error: `Destino: ${account.nome} (empresa selecionada). ${error.message}` }, 422);
       throw error;
     }
+    // Arquivo com banco e conta legíveis: se pertence a OUTRA conta cadastrada (desta ou de outra empresa), o envio é recusado.
+    const strong = strongFileIdentity(identity);
+    if (strong && check.fields.account !== 'match') {
+      const { data: owners } = await admin.rpc('bank_identity_owner', { _school: input.schoolId, _account: input.accountId, _bank: strong.bankCode, _branch: strong.branch, _number: strong.account });
+      const o = (owners as { account_id: string; account_name: string; school_name: string; same_school: boolean }[] | null)?.[0];
+      if (o) return response(o.same_school
+        ? { error: `Este arquivo é da conta "${o.account_name}" desta empresa, não de "${account.nome}". Nada foi importado.`, suggestAccountId: o.account_id }
+        : { error: `Este arquivo é de uma conta de ${o.school_name}, não desta empresa. Nada foi importado.` }, 422);
+    }
+    // Cadastro sem número de conta: o próprio arquivo completa, depois da confirmação de quem envia.
+    const learn = strong && canLearnIdentity(check, account.identity_verified) ? strong : null;
+    const lockIdentity = async () => {
+      if (!strong || account.identity_verified || !(check.verified || (learn && input.learnIdentity))) return;
+      try { await admin.rpc('bank_learn_account_identity', { _user: user.user.id, _account: input.accountId, _bank: strong.bankCode, _branch: strong.branch, _number: strong.account }); } catch { /* aprender a conta nunca desfaz a importação */ }
+    };
     if (!identity && ext === 'pdf') check.warnings = [...check.warnings.filter(w => !w.startsWith('Não deu para confirmar')), 'O servidor não conseguiu ler banco, agência e conta deste PDF (imagem, senha ou layout). A importação segue normalmente; confira se escolheu a conta certa.'];
     const identityStatus = check.verified ? 'verified' : 'inconclusive';
     const { data: cutOn } = await admin.from('school_features').select('enabled').eq('school_id', input.schoolId).eq('feature_key', 'extrato_corte_inicio').eq('enabled', true).maybeSingle();
@@ -59,7 +74,7 @@ Deno.serve(async req => {
     const cutMonth: string | null = (src as { import_cut_month?: string | null } | null)?.import_cut_month || src?.start_month || null;
     const { kept: keptRows, ignored } = applyStartCut(input.rows ?? [], cutMonth, !!cutOn);
     if (ignored) check.warnings = [...check.warnings, `${ignored} lançamento(s) anteriores ao início do acompanhamento (${cutMonth!.slice(5, 7)}/${cutMonth!.slice(0, 4)}) foram ignorados.`];
-    if (input.action === 'validate') return response({ ok: true, identityStatus, warnings: check.warnings, ignoredBeforeStart: ignored });
+    if (input.action === 'validate') return response({ ok: true, identityStatus, warnings: check.warnings, ignoredBeforeStart: ignored, learn });
     const formato = ext === 'txt' ? 'csv' : ext === 'xls' ? 'xlsx' : ext;
     const path = `${input.schoolId}/${input.accountId}/${digest}-${crypto.randomUUID()}.${ext}`;
     const { error: uploadError } = await admin.storage.from('bank-statements').upload(path, bytes, { contentType: file.type || 'application/octet-stream' });
@@ -95,7 +110,7 @@ Deno.serve(async req => {
     if (error) {
       // A lost RPC response is not evidence of rollback: read back the exact hash/destination.
       const { data: committed, error: readError } = await admin.from('bank_statement_imports').select('id,file_path').eq('school_id', input.schoolId).eq('account_id', input.accountId).eq('file_hash', digest).maybeSingle();
-      if (committed?.file_path === path) { uploaded = undefined; return response({ ok: true, id: committed.id, identityStatus, warnings: check.warnings, replacedCharges: await replaceProvisional(committed.id), replacedScheduled: await replaceScheduled(committed.id) }); }
+      if (committed?.file_path === path) { uploaded = undefined; await lockIdentity(); return response({ ok: true, id: committed.id, identityStatus, warnings: check.warnings, replacedCharges: await replaceProvisional(committed.id), replacedScheduled: await replaceScheduled(committed.id) }); }
       if (readError) { uploaded = undefined; return response({ error: 'Resultado incerto. Confira o histórico antes de tentar novamente.' }, 503); }
       const deterministic = /^22|^23|^42|^P0001$/.test(error.code ?? '');
       if (!deterministic && !committed) { uploaded = undefined; return response({ error: 'Resultado incerto. Confira o histórico antes de tentar novamente.' }, 503); }
@@ -103,6 +118,7 @@ Deno.serve(async req => {
       return response({ error: cleanupError ? 'Lote recusado; arquivo temporário aguarda limpeza. Nenhum movimento confirmado.' : 'Importação recusada. Confira destino, período e arquivo. Nenhum lote foi confirmado.' }, 409);
     }
     uploaded = undefined;
+    await lockIdentity();
     return response({ ok: true, id: data, identityStatus, warnings: check.warnings, ignoredBeforeStart: ignored, replacedCharges: await replaceProvisional(data), replacedScheduled: await replaceScheduled(data) });
   } catch {
     if (uploaded) return response({ error: 'Resultado incerto. Confira o histórico antes de tentar novamente.' }, 503);

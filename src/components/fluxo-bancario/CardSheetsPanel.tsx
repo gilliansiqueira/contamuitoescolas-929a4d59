@@ -1,7 +1,7 @@
 import { useSearchParams } from 'react-router-dom';
 import { CardPendingList } from './CardPendingList';
 import { todaySaoPaulo } from '@/hooks/useManagementPortfolio';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import * as XLSX from 'xlsx';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
@@ -12,7 +12,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
-import { CARD_FIELDS, detectHeader, parseCsvText, decodeCsvBytes, parseCardSheet, suspectLines, incoherentLines, type ColumnMap, type CardSheetResult } from '@/lib/cardSheetParse';
+import { CARD_FIELDS, detectHeader, parseCsvText, decodeCsvBytes, parseCardSheet, suspectLines, incoherentLines, detectAcquirer, detectSheetKind, merchantCodes, coversToday, normKey, type ColumnMap, type CardSheetResult, type MerchantCode } from '@/lib/cardSheetParse';
 import { buildCardSheetWorkbook } from '@/lib/cardSheetExport';
 import { fmtBRL, fmtDate } from './shared';
 import { useCardCoverage } from '@/hooks/useCardCoverage';
@@ -29,13 +29,15 @@ async function sha256(buf: ArrayBuffer) {
   return [...new Uint8Array(h)].map(b => b.toString(16).padStart(2, '0')).join('');
 }
 
-function Uploader({ schoolId, kind, onDone }: { schoolId: string; kind: Kind; onDone: () => void }) {
+export function CardSheetUploader({ schoolId, kind, onDone }: { schoolId: string; kind: Kind; onDone: () => void }) {
   const { user } = useAuth() as any;
   const [adq, setAdq] = useState('');
   const [file, setFile] = useState<{ name: string; hash: string; rows: unknown[][] } | null>(null);
   const [headerRow, setHeaderRow] = useState(0);
   const [map, setMap] = useState<ColumnMap>({});
   const [saving, setSaving] = useState(false);
+  const [detected, setDetected] = useState<string | null>(null);
+  const [merchant, setMerchant] = useState<{ tipo: string; valor: string; status: 'own' | 'other' | 'new'; other_school: string | null }[] | null>(null);
   const qc = useQueryClient();
 
   const pick = async (f: File) => {
@@ -48,8 +50,13 @@ function Uploader({ schoolId, kind, onDone }: { schoolId: string; kind: Kind; on
     }
     const det = detectHeader(rows);
     let m = det.map;
-    if (adq) {
-      const { data } = await db.from('card_sheet_imports').select('column_map').eq('school_id', schoolId).eq('kind', kind).eq('adquirente', adq).order('imported_at', { ascending: false }).limit(1);
+    // A maquininha é reconhecida pelo próprio arquivo; só formato desconhecido usa a escolha manual.
+    const auto = detectAcquirer(rows[det.headerRow] ?? []);
+    const a = auto ?? adq;
+    if (!a) { toast.error('Não reconheci de qual maquininha é este arquivo. Escolha a origem na lista e envie de novo.'); return; }
+    setDetected(auto); if (auto) setAdq(auto);
+    if (a) {
+      const { data } = await db.from('card_sheet_imports').select('column_map').eq('school_id', schoolId).eq('kind', kind).eq('adquirente', a).order('imported_at', { ascending: false }).limit(1);
       const saved = data?.[0]?.column_map as ColumnMap | undefined;
       const omniCreditos = isOmniCreditRaw(Object.fromEntries((rows[det.headerRow] ?? []).map(c => [String(c ?? ''), 1])));
       if (saved && !omniCreditos && Object.keys(saved).length >= Object.keys(m).length) m = saved;
@@ -59,11 +66,33 @@ function Uploader({ schoolId, kind, onDone }: { schoolId: string; kind: Kind; on
 
   const res: CardSheetResult | null = file ? parseCardSheet(file.rows, headerRow, map, kind) : null;
   const useBruto = map.bruto !== undefined;
-  const blocked = !res || !adq || res.rows.length === 0 || Math.abs(res.diff) >= 0.01 || res.sciLines.length > 0 || incoherentLines(res).length > 0 || (map.bruto === undefined && map.liquido === undefined);
+  const blockedBase = !res || !adq || res.rows.length === 0 || Math.abs(res.diff) >= 0.01 || res.sciLines.length > 0 || incoherentLines(res).length > 0 || (map.bruto === undefined && map.liquido === undefined);
   const header = file ? (file.rows[headerRow] ?? []).map(c => String(c ?? '')) : [];
+  const fileKind = file && adq ? detectSheetKind(adq, header) : null;
+  const wrongKind = !!fileKind && fileKind !== kind;
+  const codes: MerchantCode[] = file && adq ? merchantCodes(adq, header, file.rows.slice(headerRow + 1)) : [];
+  const codesKey = codes.map(c => `${c.tipo}:${c.valor}`).join(',');
+  useEffect(() => {
+    let active = true; setMerchant(null);
+    if (!codesKey || !adq) return;
+    db.rpc('card_merchant_check', { _school: schoolId, _adquirente: adq, _codes: codes }).then(({ data, error }: any) => { if (active && !error) setMerchant(data ?? []); });
+    return () => { active = false; };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [codesKey, adq, schoolId]);
+  const foreign = (merchant ?? []).filter(x => x.status === 'other');
+  const fresh = (merchant ?? []).filter(x => x.status === 'new');
+  const checking = codes.length > 0 && merchant === null;
+  const docs = file ? (() => { const i = header.map(normKey).findIndex(k => k === 'DOCUMENTO' || k === 'CNPJ'); return i < 0 ? [] : [...new Set(file.rows.slice(headerRow + 1).map(r => String(r?.[i] ?? '').trim()).filter(Boolean))].slice(0, 3); })() : [];
+  const today = todaySaoPaulo();
+  const blocked = blockedBase || wrongKind || checking || foreign.length > 0;
 
   const save = async () => {
     if (!res || !file || blocked) return;
+    if (fresh.length) {
+      const lista = fresh.map(x => x.valor).join(', ');
+      const primeira = !(merchant ?? []).some(x => x.status === 'own');
+      if (!window.confirm(`${primeira ? `Primeira planilha da ${adq} com este código nesta empresa` : `Código novo de ${adq} nesta empresa`}: ${lista}${docs.length ? ` (documento ${docs.join(', ')})` : ''}.\n\nConfirma que esta maquininha é desta empresa? A partir de agora esse código só será aceito aqui.`)) return;
+    }
     setSaving(true);
     try {
       // Reenvio do mesmo período/adquirente substitui só os envios anteriores contidos nesse período.
@@ -93,6 +122,9 @@ function Uploader({ schoolId, kind, onDone }: { schoolId: string; kind: Kind; on
       }
       await db.from('card_sheet_imports').update({ rows_count: novas }).eq('id', imp.id);
       toast.success(`${novas} linhas gravadas${novas < payload.length ? ` (${payload.length - novas} já existiam)` : ''}.`);
+      // Tarefa do dia "Planilha de cartões enviada": marca na hora, sem esperar a próxima conferência automática.
+      if (kind === 'recebimento') { try { await db.rpc('ensure_daily_tasks', { _school_id: schoolId, _day: today }); } catch { /* a marcação automática roda de novo depois */ } }
+      qc.invalidateQueries({ queryKey: ['daily_task_timed'] }); qc.invalidateQueries({ queryKey: ['cardSheetsRequired', schoolId] });
       qc.invalidateQueries({ queryKey: ['cardAvailability', schoolId] }); qc.invalidateQueries({ queryKey: ['cardCoverage', schoolId] }); qc.invalidateQueries({ queryKey: ['cardPendingCards', schoolId] }); qc.invalidateQueries({ queryKey: ['management-backlog'] }); qc.invalidateQueries({ queryKey: ['bankTransactions', schoolId] });
       setFile(null); onDone();
     } catch (e: any) { toast.error(e.message); } finally { setSaving(false); }
@@ -101,17 +133,17 @@ function Uploader({ schoolId, kind, onDone }: { schoolId: string; kind: Kind; on
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
-        <Select value={adq} onValueChange={setAdq}>
+        <Select value={adq} onValueChange={v => { setAdq(v); setDetected(null); }} disabled={!!file && !!detected}>
           <SelectTrigger className="h-9 w-44"><SelectValue placeholder={kind === 'venda' ? 'Origem das vendas' : 'Adquirente'} /></SelectTrigger>
           <SelectContent>{ADQ.map(a => <SelectItem key={a} value={a}>{a}</SelectItem>)}</SelectContent>
         </Select>
-        <Button asChild variant="outline" size="sm" disabled={!adq}>
-          <label className={adq ? 'cursor-pointer' : 'pointer-events-none opacity-50'}>
+        <Button asChild variant="outline" size="sm">
+          <label className="cursor-pointer">
             <Upload className="mr-1 h-4 w-4" /> Enviar planilha
             <input type="file" accept=".csv,.xls,.xlsx" className="hidden" onChange={e => { const f = e.target.files?.[0]; if (f) pick(f); e.target.value = ''; }} />
           </label>
         </Button>
-        {!adq && <span className="text-xs text-muted-foreground">Escolha primeiro de onde é a planilha.</span>}
+        <span className="text-xs text-muted-foreground">{file && detected ? `Maquininha reconhecida pelo arquivo: ${detected}.` : 'A maquininha é reconhecida pelo arquivo; só escolha na lista se ele não for reconhecido.'}</span>
       </div>
 
       {file && res && (
@@ -123,6 +155,19 @@ function Uploader({ schoolId, kind, onDone }: { schoolId: string; kind: Kind; on
             <Stat l="Total líquido" v={fmtBRL(res.totalLiquido)} />
             <Stat l="Período" v={res.from ? `${fmtDate(res.from)} a ${fmtDate(res.to!)}` : '—'} />
           </div>
+          {wrongKind && (
+            <div className="rounded-md border border-destructive/40 bg-destructive/10 p-2 text-destructive">
+              <p className="flex items-center gap-1 font-medium"><AlertTriangle className="h-4 w-4" /> Este arquivo é um relatório de {fileKind === 'venda' ? 'vendas' : 'recebimentos'} da {adq}. Envie-o no quadro "{fileKind === 'venda' ? 'Vendas' : 'Recebimentos das adquirentes'}". Importação bloqueada.</p>
+            </div>
+          )}
+          {foreign.length > 0 && (
+            <div className="rounded-md border border-destructive/40 bg-destructive/10 p-2 text-destructive" data-testid="planilha-outra-empresa">
+              <p className="flex items-center gap-1 font-medium"><AlertTriangle className="h-4 w-4" /> Esta planilha é da maquininha de {[...new Set(foreign.map(x => x.other_school ?? 'outra empresa'))].join(', ')}, não desta empresa (código {foreign.map(x => x.valor).join(', ')}). Importação bloqueada.</p>
+              <p className="mt-1 text-xs">Abra a empresa certa e envie lá. Se a maquininha mudou de empresa, peça à proprietária para liberar.</p>
+            </div>
+          )}
+          {!wrongKind && foreign.length === 0 && merchant && merchant.length > 0 && fresh.length === 0 && <p className="text-xs text-success">Maquininha conferida: o código do arquivo é desta empresa.</p>}
+          {kind === 'recebimento' && res.to && !coversToday(res.to, today) && <p className="rounded-md bg-warning/15 p-2 text-xs text-warning">Esta planilha vai só até {fmtDate(res.to)}: ela é gravada, mas não conta como a planilha de hoje.</p>}
           {res.fileTotal !== null && Math.abs(res.diff) >= 0.01 && (
             <div className="rounded-md border border-destructive/40 bg-destructive/10 p-2 text-destructive">
               <p className="flex items-center gap-1 font-medium"><AlertTriangle className="h-4 w-4" /> O total do arquivo ({fmtBRL(res.fileTotal)}, linha {res.fileTotalLine}) não bate com a soma das linhas — diferença {fmtBRL(res.diff)}. Importação bloqueada.</p>
@@ -210,7 +255,7 @@ function Section({ schoolId, kind, title, icon: Icon, hint }: { schoolId: string
     <Card>
       <CardHeader className="pb-2"><CardTitle className="flex items-center gap-2 text-base"><Icon className="h-4 w-4 text-primary" /> {title}</CardTitle><p className="text-xs text-muted-foreground">{hint}</p></CardHeader>
       <CardContent className="space-y-3">
-        <Uploader schoolId={schoolId} kind={kind} onDone={() => qc.invalidateQueries({ queryKey: key })} />
+        <CardSheetUploader schoolId={schoolId} kind={kind} onDone={() => qc.invalidateQueries({ queryKey: key })} />
         {imports.length > 0 && (
           <table className="w-full text-xs">
             <thead className="text-muted-foreground"><tr><th className="text-left">Arquivo</th><th className="text-left">Origem</th><th className="text-left">Período</th><th className="text-right">Linhas</th><th className="text-right">Bruto</th><th /></tr></thead>
@@ -256,6 +301,7 @@ export function CardSheetsPanel({ schoolId }: { schoolId: string }) {
     <div className="space-y-4">
       <CardProcessSummary schoolId={schoolId} />
       <CardPendingList schoolId={schoolId} until={todaySaoPaulo()} lots />
+      <p className="rounded-md border border-warning/40 bg-warning/10 p-2 text-sm font-medium text-foreground">Extratos e planilhas de cartões são enviados todos os dias. A planilha de recebimentos de cada maquininha é obrigatória, como o extrato.</p>
       <p className="text-xs text-muted-foreground">Material de conferência dos cartões. Nada aqui altera receitas, despesas ou saldo — o valor oficial continua vindo do extrato.</p>
       <div className="grid gap-4 lg:grid-cols-2">
         <Section schoolId={schoolId} kind="recebimento" title="Recebimentos das adquirentes" icon={CreditCard} hint="Planilha de recebimentos/agenda da maquininha (Stone, Cielo, Getnet…)." />
