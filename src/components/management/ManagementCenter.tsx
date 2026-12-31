@@ -1,3 +1,5 @@
+import { useSearchParams } from 'react-router-dom';
+import { countPendingUnits } from '@/lib/cardLots';
 import { lazyWithReload } from '@/lib/lazyWithReload';
 import { ClientLoginActivity } from './ClientLoginActivity';
 import { MgmtTasks } from '@/components/mgmt-tasks/MgmtTasks';
@@ -282,6 +284,7 @@ function ProgressRing({ value, label, tone }: { value: number | null; label: str
 }
 
 export function ManagementCenter({ schools, onSelect, onSignOut }: Props) {
+  const [,setCardParams] = useSearchParams();
   const { isSuperAdmin, profile, canViewTeamTime, canViewClientLogins } = useAuth();
   const canMgmtTasks = !!profile?.permissions?.includes('gestao_tarefas');
   // Padrão: mês anterior até o dia 20 (ou até todos entregues); depois, o mês atual.
@@ -433,7 +436,7 @@ export function ManagementCenter({ schools, onSelect, onSignOut }: Props) {
     const start = bankStartMonths?.get(row.school_id);
     return !!daily && !!start && start <= daily.ref_day.slice(0, 7);
   };
-  const backlogBySchool = useMemo(() => { const m = new Map<string, number>(); backlog.forEach(b => m.set(b.school_id, (m.get(b.school_id) ?? 0) + 1)); return m; }, [backlog]);
+  const backlogBySchool = useMemo(() => { const m = new Map<string, number>(); for (const id of new Set(backlog.map(b => b.school_id))) m.set(id, countPendingUnits(backlog.filter(b => b.school_id === id))); return m; }, [backlog]);
   const reconDotOf = (row: PortfolioRow): ReconDot => {
     const daily = dailyBySchool.get(row.school_id);
     const startMonth = bankStartMonths?.get(row.school_id);
@@ -843,7 +846,7 @@ export function ManagementCenter({ schools, onSelect, onSignOut }: Props) {
 
           {view === 'pending' && backlogError && <div role="alert" className="rounded-md border border-destructive p-3 text-sm">Não foi possível consultar as pendências. <Button variant="outline" onClick={()=>refetchBacklog()}>Tentar novamente</Button></div>}
           {view === 'pending' ? (
-            <ReconciliationBacklog key={focusSchoolId ?? 'all'} rows={backlog} schools={schoolInfo} today={today} search={search} isLoading={backlogLoading} focusSchoolId={focusSchoolId} onOpenSchool={openSchool} />
+            <ReconciliationBacklog key={focusSchoolId ?? 'all'} rows={backlog} schools={schoolInfo} today={today} search={search} isLoading={backlogLoading} focusSchoolId={focusSchoolId} onOpenSchool={openSchool} onOpenLot={(id,group)=>{setCardParams(p=>{p.set('fbTab','movimentacoes');p.set('movView','cards');p.set('cardGroup',group);return p;});openSchool(id);}} />
           ) : view === 'responsible' ? (
             <section aria-label="Resumo por responsável"><div className="grid items-start gap-3 md:grid-cols-2 2xl:grid-cols-3">{responsibleGroups.map(group => {
               const isOpen = expanded.has(group.key); const isEditing = editingUserId === group.key;

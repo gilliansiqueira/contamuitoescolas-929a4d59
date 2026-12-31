@@ -93,7 +93,7 @@ function Uploader({ schoolId, kind, onDone }: { schoolId: string; kind: Kind; on
       }
       await db.from('card_sheet_imports').update({ rows_count: novas }).eq('id', imp.id);
       toast.success(`${novas} linhas gravadas${novas < payload.length ? ` (${payload.length - novas} já existiam)` : ''}.`);
-      qc.invalidateQueries({ queryKey: ['cardCoverage', schoolId] }); qc.invalidateQueries({ queryKey: ['cardPendingCards', schoolId] }); qc.invalidateQueries({ queryKey: ['management-backlog'] }); qc.invalidateQueries({ queryKey: ['bankTransactions', schoolId] });
+      qc.invalidateQueries({ queryKey: ['cardAvailability', schoolId] }); qc.invalidateQueries({ queryKey: ['cardCoverage', schoolId] }); qc.invalidateQueries({ queryKey: ['cardPendingCards', schoolId] }); qc.invalidateQueries({ queryKey: ['management-backlog'] }); qc.invalidateQueries({ queryKey: ['bankTransactions', schoolId] });
       setFile(null); onDone();
     } catch (e: any) { toast.error(e.message); } finally { setSaving(false); }
   };
@@ -192,7 +192,7 @@ function Section({ schoolId, kind, title, icon: Icon, hint }: { schoolId: string
   const del = async (id: string) => {
     if (!confirm('Excluir este envio e todas as linhas dele?')) return;
     const { error } = await db.from('card_sheet_imports').delete().eq('id', id);
-    if (error) toast.error(error.message); else qc.invalidateQueries({ queryKey: key });
+    if (error) toast.error(error.message); else { qc.invalidateQueries({ queryKey: key }); for(const k of ['cardAvailability','cardCoverage','cardPendingCards','cardGroupCards','bankTransactions']) qc.invalidateQueries({queryKey:[k,schoolId]}); qc.invalidateQueries({queryKey:['management-backlog']}); }
   };
   const baixar = async (i: any) => {
     const all: any[] = [];

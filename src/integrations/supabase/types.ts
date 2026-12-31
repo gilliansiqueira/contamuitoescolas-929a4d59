@@ -9428,6 +9428,16 @@ export type Database = {
         }[]
       }
       card_like: { Args: { _d: string }; Returns: boolean }
+      card_lot_availability: {
+        Args: { _from: string; _school: string; _until: string }
+        Returns: {
+          eligible_rows: number
+          linked_rows: number
+          open_status_rows: number
+          sheet_rows: number
+          unsupported_rows: number
+        }[]
+      }
       card_money: { Args: { _j: Json }; Returns: number }
       card_norm_key: { Args: { _k: string }; Returns: string }
       card_pending_cards: {

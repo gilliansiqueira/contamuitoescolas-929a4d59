@@ -1198,6 +1198,20 @@
       "when": 1798740848130,
       "tag": "0170_card_rede_unmatched_summary",
       "breakpoints": true
+    },
+    {
+      "idx": 171,
+      "version": "7",
+      "when": 1798745617045,
+      "tag": "0171_card_lot_availability",
+      "breakpoints": true
+    },
+    {
+      "idx": 172,
+      "version": "7",
+      "when": 1798746030292,
+      "tag": "0172_card_pending_lots_independent_bank_status",
+      "breakpoints": true
     }
   ]
 }

@@ -48,7 +48,7 @@ export interface PendTx { id: string; data: string; valor: number; recon_status:
 interface Bucket { n: number; valor: number }
 export interface PendingSummary {
   lancamentos: Bucket;
-  cartoes: Bucket & { depositos: number };
+  cartoes: Bucket & { depositos: number; lotes: number };
   semPlanilha: Bucket;
   /** O que ainda trava o fechamento do dia (sem baixa e sem justificativa). */
   bloqueios: { lancamentos: number; cartoes: number; planilhas: number };
@@ -60,9 +60,9 @@ export interface PendingSummary {
  * contados uma única vez, mesmo quando o grupo tem mais de um depósito.
  */
 export function pendingSummary(txs: PendTx[], cov: Map<string, CardCoverage>, until: string): PendingSummary {
-  const out: PendingSummary = { lancamentos: { n: 0, valor: 0 }, cartoes: { n: 0, valor: 0, depositos: 0 }, semPlanilha: { n: 0, valor: 0 }, bloqueios: { lancamentos: 0, cartoes: 0, planilhas: 0 } };
+  const out: PendingSummary = { lancamentos: { n: 0, valor: 0 }, cartoes: { n: 0, valor: 0, depositos: 0, lotes: 0 }, semPlanilha: { n: 0, valor: 0 }, bloqueios: { lancamentos: 0, cartoes: 0, planilhas: 0 } };
   const seen = new Set<string>();
-  const list = txs.filter(t => t.recon_status === 'pendente' && !t.is_forecast && t.data <= until).sort((a, b) => a.id.localeCompare(b.id));
+  const list = txs.filter(t => (t.recon_status === 'pendente' || (cov.get(t.id)?.cards_open ?? 0) > 0) && !t.is_forecast && t.data <= until).sort((a, b) => a.id.localeCompare(b.id));
   for (const t of list) {
     const c = cov.get(t.id);
     const v = Math.abs(Number(t.valor));
@@ -71,6 +71,7 @@ export function pendingSummary(txs: PendTx[], cov: Map<string, CardCoverage>, un
       out.cartoes.depositos++;
       if (seen.has(c.group_id)) continue;
       seen.add(c.group_id);
+      out.cartoes.lotes++;
       out.cartoes.n += c.cards_open; out.cartoes.valor += Number(c.open_valor);
       if (!justified) out.bloqueios.cartoes += c.cards_unjustified;
     } else if (c?.sem_planilha) {

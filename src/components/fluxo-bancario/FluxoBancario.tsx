@@ -1,3 +1,5 @@
+import { useCardCoverage } from '@/hooks/useCardCoverage';
+import { pendingSummary } from '@/lib/cardDeposit';
 import { useSearchParams } from 'react-router-dom';
 import { useMemo, useState } from 'react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -48,6 +50,8 @@ export function FluxoBancario({ schoolId, selectedMonth }: Props) {
   const active = accounts.filter(a => a.ativa);
 
   const summary = useMemo(() => summarize(active, txs, from, to, today), [active, txs, from, to, today]);
+  const { data: coverage = new Map(), isLoading: coverageLoading } = useCardCoverage(schoolId, isAdmin);
+  const pending = useMemo(() => pendingSummary(txs.filter(t => t.data >= from && t.data <= to) as any, coverage, to < today ? to : today), [txs, coverage, from, to, today]);
   const lastDates = useMemo(() => lastDateByAccount(txs), [txs]);
 
   // Saldo projetado: saldo bancário atual + lançamentos futuros já existentes da projeção (SSOT).
@@ -68,8 +72,8 @@ export function FluxoBancario({ schoolId, selectedMonth }: Props) {
     { label: 'Saldo projetado', value: fmtBRL(saldoProjetado), hint: `até ${fmtDate(horizon)}` },
     { label: 'Última atualização', value: fmtDate(ultimaAtualizacao), hint: 'último lançamento importado' },
     { label: 'Conciliado', value: `${summary.percentConciliado.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%`, hint: 'dos lançamentos do mês' },
-    { label: 'Pendências', value: String(summary.pendentesQtd), hint: 'lançamentos do mês' },
-    { label: 'Valor pendente', value: fmtBRL(summary.pendentesValor), hint: 'soma dos pendentes do mês' },
+    { label: 'Pendências', value: isAdmin ? (coverageLoading ? '—' : String(pending.lancamentos.n + pending.semPlanilha.n + pending.cartoes.lotes)) : String(summary.pendentesQtd), hint: 'lançamentos e lotes do mês' },
+    { label: 'Valor pendente', value: isAdmin ? (coverageLoading ? '—' : fmtBRL(pending.lancamentos.valor + pending.semPlanilha.valor + pending.cartoes.valor)) : fmtBRL(summary.pendentesValor), hint: 'somente o que falta conciliar' },
   ];
 
   return (

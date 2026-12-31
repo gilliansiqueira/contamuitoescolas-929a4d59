@@ -1,3 +1,4 @@
+import { countPendingUnits } from '@/lib/cardLots';
 import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
@@ -14,7 +15,7 @@ export function TeamScoreboard({ rows, daily, backlog, today, reportLate, nameOf
     queryFn: async () => { const { data } = await (supabase as any).from('team_supervision').select('member_id').eq('supervisor_id', user.id); return ((data ?? []) as any[]).map(r => r.member_id as string); },
   });
   const board = useMemo(() => {
-    const all = buildScoreboard(rows, new Map(daily.map(d => [d.school_id, d])), oldPendencies(backlog, today), reportLate);
+    const all = buildScoreboard(rows, new Map(daily.map(d => [d.school_id, d])), new Map([...oldPendencies(backlog, today)].map(([id, info]) => [id, {...info, count: countPendingUnits(backlog.filter(b => b.school_id === id && Date.parse(today)-Date.parse(b.data)>5*86400000))}])), reportLate);
     const visible = isSuperAdmin ? all : all.filter(s => s.userId === user?.id || supervised.includes(s.userId));
     return visible.sort((a, b) => b.late - a.late);
   }, [rows, daily, backlog, today, reportLate, isSuperAdmin, supervised, user?.id]);

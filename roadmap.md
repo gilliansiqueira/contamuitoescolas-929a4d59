@@ -78,3 +78,8 @@
 - [x] Liberar cobertura da Rede e consultas de cartões/lotes sem alterar cálculos financeiros. Bairro Alto: 39 cartões ligados.
 - [x] Lista em Movimentações; lotes expansíveis em Pendências e Cartões; identificadores e baixas persistentes.
 - [x] Exportar identificadores e conferir as três telas com conta temporária; São Carlos e Bairro Alto, computador/celular. Baixa exercitada com resposta simulada, sem alterar cartões reais.
+
+## Lotes como uma pendência — ajuste
+- [x] Contadores e valores por lote na Central e Fluxo Bancário; Stone e Rede consistentes.
+- [x] Flecha, identificação e cartões restantes no lote; aviso de disponibilidade por empresa.
+- [x] 723 testes aprovados (5 pulados); São Carlos e Bairro Alto nas três telas, celular e aviso de Manaus Centro. Baixa simulada, sem mudar cartões reais.

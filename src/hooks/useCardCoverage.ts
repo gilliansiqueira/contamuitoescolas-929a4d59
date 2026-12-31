@@ -59,6 +59,7 @@ export function useCardSettle(schoolId: string) {
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['cardCoverage', schoolId] });
+      qc.invalidateQueries({ queryKey: ['cardAvailability', schoolId] });
       qc.invalidateQueries({ queryKey: ['cardGroupCards', schoolId] });
       qc.invalidateQueries({ queryKey: ['cardPendingCards', schoolId] });
       qc.invalidateQueries({ queryKey: ['management-backlog'] });
@@ -80,6 +81,7 @@ export function useRefreshCardCoverage(schoolId: string) {
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['cardCoverage', schoolId] });
+      qc.invalidateQueries({ queryKey: ['cardAvailability', schoolId] });
       qc.invalidateQueries({ queryKey: ['cardGroupCards', schoolId] });
       qc.invalidateQueries({ queryKey: ['cardPendingCards', schoolId] });
       qc.invalidateQueries({ queryKey: ['management-backlog'] });
@@ -106,5 +108,11 @@ export function usePendingCards(schoolId: string, until: string, enabled = true)
    offset+=data.length;
   }
   return all;
+ }});
+}
+
+export function useCardAvailability(schoolId: string, from: string, until: string) {
+ return useQuery({queryKey:['cardAvailability',schoolId,from,until],enabled:!!schoolId,queryFn:async()=>{
+ const {data,error}=await db.rpc('card_lot_availability',{_school:schoolId,_from:from || '2026-12-18',_until:until}); if(error)throw error; return data?.[0];
  }});
 }

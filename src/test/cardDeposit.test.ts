@@ -10,7 +10,7 @@ describe('pendências de cartão abertas pela planilha', () => {
   it('depósito coberto conta pelos cartões em aberto, não pelo valor total', () => {
     const m = new Map([['a', cov({ transaction_id: 'a', group_id: 'g1', cards_total: 11, cards_open: 4, cards_unjustified: 4, open_valor: 1230 })]]);
     const s = pendingSummary([tx('a', 5249.28), tx('pix', 300)], m, '2026-12-18');
-    expect(s.cartoes).toEqual({ n: 4, valor: 1230, depositos: 1 });
+    expect(s.cartoes).toEqual({ n: 4, valor: 1230, depositos: 1, lotes: 1 });
     expect(s.lancamentos).toEqual({ n: 1, valor: 300 });
     expect(s.semPlanilha.n).toBe(0);
     expect(cardBadge(m.get('a'))).toBe('Cartões: 7 de 11 baixados');
@@ -20,7 +20,7 @@ describe('pendências de cartão abertas pela planilha', () => {
     const g = { group_id: 'g1', cards_total: 7, cards_open: 7, cards_unjustified: 7, open_valor: 2727.87 };
     const m = new Map(['a', 'b', 'c'].map(id => [id, cov({ transaction_id: id, ...g })]));
     const s = pendingSummary([tx('a', 632.93), tx('b', 1618.72), tx('c', 476.22)], m, '2026-12-18');
-    expect(s.cartoes).toEqual({ n: 7, valor: 2727.87, depositos: 3 });
+    expect(s.cartoes).toEqual({ n: 7, valor: 2727.87, depositos: 3, lotes: 1 });
     expect(s.bloqueios.cartoes).toBe(7);
   });
 
@@ -75,3 +75,5 @@ describe('situação da linha na planilha da Stone', () => {
     expect(sheetRowCounts('Aberto')).toBe(false);
   });
 });
+
+describe('lote independente do depósito',()=>{it('depósito conciliado com cartão não baixado permanece uma pendência',()=>{const m=new Map([['a',cov({transaction_id:'a',group_id:'visa',cards_open:2,cards_unjustified:2,open_valor:1600})]]);const s=pendingSummary([tx('a',2000,{recon_status:'conciliado'})],m,'2026-12-18');expect(s.cartoes.lotes).toBe(1);expect(s.cartoes.valor).toBe(1600);expect(s.bloqueios.cartoes).toBe(2);expect(s.lancamentos.n).toBe(0);});});

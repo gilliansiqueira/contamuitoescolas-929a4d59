@@ -1,3 +1,4 @@
+import { useSearchParams } from 'react-router-dom';
 import { AppErrorBoundary } from '@/components/AppErrorBoundary';
 import { lazyWithReload } from '@/lib/lazyWithReload';
 import { Suspense, useState, useCallback, useEffect } from 'react';
@@ -209,7 +210,8 @@ function IndexBody({
 }: IndexBodyProps) {
   const { isSuperAdmin } = useAuth();
   const [appModule, setAppModule] = useState<AppModule>('projecao');
-  const [activeTab, setActiveTab] = useState<Tab>('dashboard');
+  const [cardParams] = useSearchParams();
+  const [activeTab, setActiveTab] = useState<Tab>(() => cardParams.get('cardGroup') ? 'bank_flow' : 'dashboard');
   useEffect(() => { setHelpScreen(activeTab); return () => setHelpScreen(null); }, [activeTab]);
   const [realizadoView, setRealizadoView] = useState<RealizadoView>('relatorio');
   useEffect(() => { window.dispatchEvent(new Event('app:screen-change')); }, [activeTab, appModule, realizadoView, school.id]);
@@ -236,7 +238,7 @@ function IndexBody({
   const settingsTabs = settingsTabsBase.filter(t => (!t.adminOnly || isAdmin) && (t.key !== 'recon_reasons' || (isSuperAdmin && !isDemo)));
   const isSettingsTab = settingsTabs.some(t => t.key === activeTab);
   const canSeeAdminTabs = isAdmin && !isPresentationMode && !isDemo;
-  const { data: bankPilotEnabled = false } = useSchoolFeature(school.id, BANK_PILOT_FEATURE, canSeeAdminTabs);
+  const { data: bankPilotEnabled = false, isLoading: bankPilotLoading } = useSchoolFeature(school.id, BANK_PILOT_FEATURE, canSeeAdminTabs);
   const { data: clientPendingEnabled = false } = useQuery({
     queryKey: ['clientPendingEnabled', school.id], enabled: !isDemo && !isPresentationMode,
     queryFn: async () => { const { data } = await (supabase as any).rpc('client_pending_outflows_enabled', { _school_id: school.id }); return !!data; },
@@ -262,7 +264,7 @@ function IndexBody({
     setActiveTab('dashboard');
   }
 
-  if (activeTab === 'bank_flow' && !bankPilotEnabled) {
+  if (activeTab === 'bank_flow' && !bankPilotLoading && !bankPilotEnabled) {
     setActiveTab('dashboard');
   }
 

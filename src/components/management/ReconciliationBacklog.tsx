@@ -1,5 +1,5 @@
 import { BacklogItems } from '@/components/fluxo-bancario/CardLotRow';
-import { cardFinal } from '@/lib/cardLots';
+import { countPendingUnits, pendingUnits, pendingUnitsValue, cardFinal } from '@/lib/cardLots';
 import { useMemo, useState } from 'react';
 import type { BacklogRow } from '@/hooks/useManagementPortfolio';
 import { Button } from '@/components/ui/button';
@@ -20,6 +20,7 @@ interface Props {
   isLoading: boolean;
   focusSchoolId: string | null;
   onOpenSchool: (id: string) => void;
+  onOpenLot?: (id: string, group: string) => void;
 }
 
 type Age = 'all' | '1' | '2-3' | '4+';
@@ -27,7 +28,7 @@ const brl = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', curren
 const fmt = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' });
 const ageOf = (d: string, today: string) => Math.round((Date.parse(`${today}T12:00:00`) - Date.parse(`${d}T12:00:00`)) / 86_400_000);
 
-export function ReconciliationBacklog({ rows, schools, today, search, isLoading, focusSchoolId, onOpenSchool }: Props) {
+export function ReconciliationBacklog({ rows, schools, today, search, isLoading, focusSchoolId, onOpenSchool, onOpenLot }: Props) {
   const [responsible, setResponsible] = useState('all');
   const [age, setAge] = useState<Age>('all');
   const [direction, setDirection] = useState<'all' | 'entrada' | 'saida'>('all');
@@ -43,7 +44,7 @@ export function ReconciliationBacklog({ rows, schools, today, search, isLoading,
 
   const filtered = useMemo(() => {
     const term = search.toLocaleLowerCase('pt-BR');
-    return rows.filter(r => {
+    return pendingUnits(rows).filter(r => {
       const s = schools.get(r.school_id);
       if (!s) return false;
       if (responsible !== 'all' && (s.responsible_user_id ?? '__none') !== responsible) return false;
@@ -72,19 +73,19 @@ export function ReconciliationBacklog({ rows, schools, today, search, isLoading,
       const list = [...g.schools.values()].map(s => {
         const items = [...s.days.values()].flat();
         const oldest = [...s.days.keys()].sort()[0];
-        return { ...s, total: items.length, value: items.reduce((t, i) => t + Math.abs(i.valor), 0), oldest, days: [...s.days.entries()].sort((a, b) => b[0].localeCompare(a[0])) };
+        return { ...s, total: countPendingUnits(items), value: pendingUnitsValue(items), oldest, days: [...s.days.entries()].sort((a, b) => b[0].localeCompare(a[0])) };
       }).sort((a, b) => b.total - a.total);
       return { key, label: g.label, schools: list, total: list.reduce((t, s) => t + s.total, 0) };
     }).sort((a, b) => b.total - a.total);
   }, [filtered, schools]);
 
-  const totalValue = filtered.reduce((t, r) => t + Math.abs(r.valor), 0);
+  const totalValue = pendingUnitsValue(filtered);
   const companies = new Set(filtered.map(r => r.school_id)).size;
   const oldest = filtered.reduce<string | null>((m, r) => (!m || r.data < m ? r.data : m), null);
   const toggleDay = (k: string) => setOpenDays(p => { const n = new Set(p); n.has(k) ? n.delete(k) : n.add(k); return n; });
 
   const cards = [
-    { label: 'Pendências acumuladas', value: filtered.length.toLocaleString('pt-BR'), note: 'Lançamentos a conciliar', icon: AlertCircle, strip: 'border-t-destructive bg-destructive/[0.07]', num: 'text-destructive', tone: 'bg-destructive text-destructive-foreground' },
+    { label: 'Pendências acumuladas', value: countPendingUnits(filtered).toLocaleString('pt-BR'), note: 'Cada lote conta como uma pendência', icon: AlertCircle, strip: 'border-t-destructive bg-destructive/[0.07]', num: 'text-destructive', tone: 'bg-destructive text-destructive-foreground' },
     { label: 'Empresas com pendência', value: companies, note: `de ${schools.size} na carteira`, icon: Building2, strip: 'border-t-progress bg-progress/[0.09]', num: 'text-progress', tone: 'bg-progress text-progress-foreground' },
     { label: 'Pendência mais antiga', value: oldest ? `${ageOf(oldest, today)} dias` : '—', note: oldest ? `desde ${fmt(oldest)}` : 'Nenhuma pendência', icon: Clock3, strip: 'border-t-primary bg-primary/[0.07]', num: 'text-primary', tone: 'bg-primary text-primary-foreground' },
     { label: 'Valor pendente', value: brl(totalValue), note: 'Soma sem sinal', icon: Wallet, strip: 'border-t-info bg-info/[0.07]', num: 'text-info', tone: 'bg-info text-info-foreground' },
@@ -111,16 +112,16 @@ export function ReconciliationBacklog({ rows, schools, today, search, isLoading,
             return <div key={s.info.school_id}>
               <button type="button" onClick={() => setOpenSchool(isOpen ? null : s.info.school_id)} aria-expanded={isOpen} className="grid w-full grid-cols-[1fr_auto] items-center gap-3 px-4 py-3 text-left text-xs hover:bg-muted/30 sm:grid-cols-[1.4fr_2fr_auto_auto]">
                 <span className="truncate font-medium">{s.info.school_name}</span>
-                <span className="hidden flex-wrap gap-1 sm:flex">{s.days.slice(0, 6).map(([d, items]) => <span key={d} className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">{fmt(d)}: <strong className="text-foreground">{items.length}</strong></span>)}{s.days.length > 6 && <span className="text-[10px] text-muted-foreground">+{s.days.length - 6} dias</span>}</span>
+                <span className="hidden flex-wrap gap-1 sm:flex">{s.days.slice(0, 6).map(([d, items]) => <span key={d} className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">{fmt(d)}: <strong className="text-foreground">{countPendingUnits(items)}</strong></span>)}{s.days.length > 6 && <span className="text-[10px] text-muted-foreground">+{s.days.length - 6} dias</span>}</span>
                 <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${a > 3 ? 'bg-destructive text-destructive-foreground' : a > 1 ? 'bg-progress text-progress-foreground' : 'bg-muted text-foreground'}`}>{a} dia{a === 1 ? '' : 's'}</span>
                 <span className="flex items-center gap-1 font-semibold">{s.total}<ChevronDown className={`h-3.5 w-3.5 transition-transform ${isOpen ? 'rotate-180' : ''}`} /></span>
               </button>
               {isOpen && <div className="border-t bg-muted/10 px-4 py-3">
-                <div className="mb-2 flex items-center justify-between gap-2"><span className="text-[11px] text-muted-foreground">{s.total} lançamentos · {brl(s.value)}</span><span className="flex gap-1.5"><Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => exportPendenciasXlsx(`pendencias-${slug(s.info.school_name)}-${today}.xlsx`, `Pendências de conciliação — ${s.info.school_name}${direction === 'saida' ? ' — só saídas' : direction === 'entrada' ? ' — só entradas' : ''}`, s.days.flatMap(([, it]) => it).sort((x, y) => x.data.localeCompare(y.data)).map(i => ({ data: i.data, conta: i.account_name ?? '', descricao: i.descricao, tipo: tipoLabel(i.tipo), valor: Math.abs(i.valor), motivo: motivoOf(i), observacao: i.justification_note ?? '', nsu: i.nsu ?? '', final: cardFinal(i) ?? '' })))}><Download className="mr-1 h-3 w-3" />Excel para o cliente</Button><Button size="sm" className="h-7 text-xs" onClick={() => onOpenSchool(s.info.school_id)}>Ir conciliar <ArrowRight className="ml-1 h-3 w-3" /></Button></span></div>
+                <div className="mb-2 flex items-center justify-between gap-2"><span className="text-[11px] text-muted-foreground">{s.total} pendências · {brl(s.value)}</span><span className="flex gap-1.5"><Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => exportPendenciasXlsx(`pendencias-${slug(s.info.school_name)}-${today}.xlsx`, `Pendências de conciliação — ${s.info.school_name}${direction === 'saida' ? ' — só saídas' : direction === 'entrada' ? ' — só entradas' : ''}`, s.days.flatMap(([, it]) => it).sort((x, y) => x.data.localeCompare(y.data)).map(i => ({ data: i.data, conta: i.account_name ?? '', descricao: i.descricao, tipo: tipoLabel(i.tipo), valor: Math.abs(i.valor), motivo: motivoOf(i), observacao: i.justification_note ?? '', nsu: i.nsu ?? '', final: cardFinal(i) ?? '' })))}><Download className="mr-1 h-3 w-3" />Excel para o cliente</Button><Button size="sm" className="h-7 text-xs" onClick={() => onOpenSchool(s.info.school_id)}>Ir conciliar <ArrowRight className="ml-1 h-3 w-3" /></Button></span></div>
                 {(() => {
                   const all = s.days.flatMap(([, it]) => it);
                   const byR = new Map<string, number>();
-                  for (const i of all) { const k = i.reason_name ?? (i.data >= '2026-10-01' ? 'Sem justificativa' : 'Setembro (não exige)'); byR.set(k, (byR.get(k) ?? 0) + 1); }
+                  for (const i of all) { const k = i.reason_name ?? (i.data >= '2026-10-01' ? 'Sem justificativa' : 'Setembro (não exige)'); byR.set(k, countPendingUnits(all.filter(r => (r.reason_name ?? (r.data >= '2026-10-01' ? 'Sem justificativa' : 'Setembro (não exige)')) === k))); }
                   if (byR.size <= 1 && byR.has('Setembro (não exige)')) return null;
                   return <div className="mb-2 flex flex-wrap gap-1">{[...byR.entries()].sort((x, y) => y[1] - x[1]).map(([k, n]) => {
                     const on = reasonFilter === `${s.info.school_id}|${k}`;
@@ -134,8 +135,8 @@ export function ReconciliationBacklog({ rows, schools, today, search, isLoading,
                   if (!items.length) return null;
                   const k = `${s.info.school_id}|${d}`; const dayOpen = openDays.has(k) || s.days.length === 1;
                   return <div key={d} className="rounded-md border border-border bg-card">
-                    <button type="button" onClick={() => toggleDay(k)} className="flex w-full items-center justify-between px-3 py-2 text-xs"><span className="font-medium"><span className="capitalize">{fmt(d)}</span> <span className="ml-1 text-muted-foreground">há {ageOf(d, today)} dia{ageOf(d, today) === 1 ? '' : 's'}</span></span><span className="flex items-center gap-1"><strong>{items.length}</strong><ChevronDown className={`h-3 w-3 transition-transform ${dayOpen ? 'rotate-180' : ''}`} /></span></button>
-                    {dayOpen && <div className="divide-y divide-border border-t"><BacklogItems items={items} /></div>}
+                    <button type="button" onClick={() => toggleDay(k)} className="flex w-full items-center justify-between px-3 py-2 text-xs"><span className="font-medium"><span className="capitalize">{fmt(d)}</span> <span className="ml-1 text-muted-foreground">há {ageOf(d, today)} dia{ageOf(d, today) === 1 ? '' : 's'}</span></span><span className="flex items-center gap-1"><strong>{countPendingUnits(items)}</strong><ChevronDown className={`h-3 w-3 transition-transform ${dayOpen ? 'rotate-180' : ''}`} /></span></button>
+                    {dayOpen && <div className="divide-y divide-border border-t"><BacklogItems items={items} onOpen={onOpenLot ?? onOpenSchool} /></div>}
                   </div>;
                 })}</div>
               </div>}
