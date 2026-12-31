@@ -163,6 +163,20 @@ export function strongFileIdentity(identity: StatementIdentity | undefined): { b
   if (!KNOWN_BANK_CODES.has(bankCode) || account.replace(/^0+/, '').length < 5) return null;
   return { bankCode, branch: normalizeAccount(identity.branch), account };
 }
+const sig = (v: string | null | undefined) => normalizeAccount(v).replace(/^0+/, '');
+/**
+ * Another registered account that the file provably belongs to: same bank, same account number and a
+ * compatible branch (equal, or missing on one side). Returns nothing when the selected account matches too
+ * (duplicated registrations are only a warning elsewhere).
+ */
+export function findIdentityOwner<T extends RegisteredIdentity & { id: string }>(file: { bankCode: string; branch: string; account: string } | null, accounts: T[], selectedId: string): T | null {
+  if (!file) return null;
+  const hit = (a: T) => resolveBankCode(a.banco, a.bank_code) === file.bankCode && !!sig(a.conta) && sig(a.conta) === sig(file.account)
+    && (!sig(a.agencia) || !sig(file.branch) || sig(a.agencia) === sig(file.branch));
+  const selected = accounts.find(a => a.id === selectedId);
+  if (selected && hit(selected)) return null;
+  return accounts.find(a => a.id !== selectedId && hit(a)) ?? null;
+}
 /** The registration can be completed from the file: nothing diverges and the account number is not registered yet. */
 export function canLearnIdentity(check: IdentityCheck, alreadyVerified: boolean | undefined): boolean {
   if (alreadyVerified) return false;

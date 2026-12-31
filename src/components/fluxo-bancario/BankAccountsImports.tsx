@@ -10,7 +10,7 @@ import { isCardDepositText } from '@/lib/cardDeposit';
 import { todaySaoPaulo } from '@/hooks/useManagementPortfolio';
 import { useQuery } from '@tanstack/react-query';
 import { validateAccountRegistration } from '@/lib/bankStatements/accountRegistration';
-import { ImportGeneration, checkStatementIdentity, resolveHolder, normalizeAccount, resolveBankCode } from '@/lib/bankStatements/identity';
+import { ImportGeneration, checkStatementIdentity, resolveHolder, normalizeAccount, resolveBankCode, strongFileIdentity, findIdentityOwner } from '@/lib/bankStatements/identity';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -201,6 +201,14 @@ export function BankAccountsImports({ schoolId, accounts, txs = [], onViewAuto }
       }
       const selected = accounts.find(a => a.id === accountId);
       if (!selected) throw new Error('Conta não vinculada à empresa selecionada.');
+      // O arquivo diz de qual conta é: se for de outra conta desta empresa, troca a conta e confere de novo (ninguém precisa acertar a lista).
+      {
+        const owner = findIdentityOwner(strongFileIdentity(result.identity), accounts.filter(a => a.ativa && !(a as any).is_virtual).map(a => registered(a)), accountId);
+        if (owner) {
+          toast.info(`Este arquivo é da conta "${owner.nome}". Troquei a conta para você e estou conferindo de novo.`, { duration: 10000 });
+          pendingFile.current = file; setAccountId(owner.id); return;
+        }
+      }
       // Só bloqueia divergência comprovada no cabeçalho; falta de identificação vira aviso simples.
       let localCheck;
       try { localCheck = checkStatementIdentity(result.identity, registered(selected), schoolId); }

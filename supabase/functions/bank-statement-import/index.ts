@@ -46,21 +46,24 @@ Deno.serve(async req => {
     const { data: noGuard } = await admin.from('school_features').select('enabled').eq('school_id', input.schoolId).eq('feature_key', 'extrato_sem_trava').eq('enabled', true).maybeSingle();
     const identity = noGuard ? undefined : await readIdentity(ext, bytes);
     const { data: shared } = await admin.rpc('bank_account_identity_shared', { _account: input.accountId });
+    // Arquivo com banco e conta legíveis: se pertence a OUTRA conta cadastrada (desta ou de outra empresa), o envio é recusado dizendo de qual.
+    const strong = strongFileIdentity(identity);
+    const ownerRefusal = async () => {
+      if (!strong) return null;
+      const { data: owners } = await admin.rpc('bank_identity_owner', { _school: input.schoolId, _account: input.accountId, _bank: strong.bankCode, _branch: strong.branch, _number: strong.account });
+      const o = (owners as { account_id: string; account_name: string; school_name: string; same_school: boolean }[] | null)?.[0];
+      if (!o) return null;
+      return o.same_school
+        ? { error: `Este arquivo é da conta "${o.account_name}" desta empresa, não de "${account.nome}". Nada foi importado.`, suggestAccountId: o.account_id }
+        : { error: `Este arquivo é de uma conta de ${o.school_name}, não desta empresa. Nada foi importado.` };
+    };
     let check;
     try { check = checkStatementIdentity(identity, resolveHolder(account, entityCnpj), input.schoolId, { sharedRegistration: shared === true }); }
     catch (error) {
-      if (error instanceof IdentityMismatchError) return response({ error: `Destino: ${account.nome} (empresa selecionada). ${error.message}` }, 422);
+      if (error instanceof IdentityMismatchError) return response((await ownerRefusal()) ?? { error: `Destino: ${account.nome} (empresa selecionada). ${error.message}` }, 422);
       throw error;
     }
-    // Arquivo com banco e conta legíveis: se pertence a OUTRA conta cadastrada (desta ou de outra empresa), o envio é recusado.
-    const strong = strongFileIdentity(identity);
-    if (strong && check.fields.account !== 'match') {
-      const { data: owners } = await admin.rpc('bank_identity_owner', { _school: input.schoolId, _account: input.accountId, _bank: strong.bankCode, _branch: strong.branch, _number: strong.account });
-      const o = (owners as { account_id: string; account_name: string; school_name: string; same_school: boolean }[] | null)?.[0];
-      if (o) return response(o.same_school
-        ? { error: `Este arquivo é da conta "${o.account_name}" desta empresa, não de "${account.nome}". Nada foi importado.`, suggestAccountId: o.account_id }
-        : { error: `Este arquivo é de uma conta de ${o.school_name}, não desta empresa. Nada foi importado.` }, 422);
-    }
+    if (check.fields.account !== 'match') { const refusal = await ownerRefusal(); if (refusal) return response(refusal, 422); }
     // Cadastro sem número de conta: o próprio arquivo completa, depois da confirmação de quem envia.
     const learn = strong && canLearnIdentity(check, account.identity_verified) ? strong : null;
     const lockIdentity = async () => {

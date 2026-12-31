@@ -28,3 +28,26 @@ describe('conta aprendida pelo próprio extrato', () => {
     expect(() => checkStatementIdentity({ ...ofx, account: '99999-9' }, { school_id: 's', banco: 'Bradesco', bank_code: '237', agencia: '1234', conta: '0056789-0', identity_verified: true }, 's')).toThrow(/outra conta/);
   });
 });
+
+import { findIdentityOwner } from '@/lib/bankStatements/identity';
+describe('arquivo enviado na conta errada da mesma empresa', () => {
+  const contas = [
+    { id: 'stone', school_id: 's', banco: 'Stone', agencia: '0001', conta: '30693808-5' },
+    { id: 'sicredi', school_id: 's', banco: 'Sicredi', agencia: '0725', conta: '88218-6' },
+    { id: 'sem', school_id: 's', banco: 'Bradesco', agencia: null, conta: null },
+  ];
+  const stoneFile = { bankCode: '197', branch: '0001', account: '306938085' };
+  it('aponta a conta dona do arquivo quando outra foi escolhida', () => {
+    expect(findIdentityOwner(stoneFile, contas, 'sicredi')?.id).toBe('stone');
+    expect(findIdentityOwner(stoneFile, contas, 'sem')?.id).toBe('stone');
+  });
+  it('não troca quando a conta escolhida é a dona, nem quando ninguém tem esse número', () => {
+    expect(findIdentityOwner(stoneFile, contas, 'stone')).toBeNull();
+    expect(findIdentityOwner({ bankCode: '237', branch: '1', account: '555555' }, contas, 'sicredi')).toBeNull();
+    expect(findIdentityOwner(null, contas, 'sicredi')).toBeNull();
+  });
+  it('mesmo número em outro banco ou outra agência não é a mesma conta', () => {
+    expect(findIdentityOwner({ ...stoneFile, bankCode: '748' }, contas, 'sem')).toBeNull();
+    expect(findIdentityOwner({ ...stoneFile, branch: '0002' }, contas, 'sem')).toBeNull();
+  });
+});
