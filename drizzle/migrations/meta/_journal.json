@@ -1170,6 +1170,27 @@
       "when": 1798655932749,
       "tag": "0166_deprecate_sicoob_description_stage",
       "breakpoints": true
+    },
+    {
+      "idx": 167,
+      "version": "7",
+      "when": 1798740184456,
+      "tag": "0167_card_lots_and_rede",
+      "breakpoints": true
+    },
+    {
+      "idx": 168,
+      "version": "7",
+      "when": 1798740266488,
+      "tag": "0168_card_rede_text_fields",
+      "breakpoints": true
+    },
+    {
+      "idx": 169,
+      "version": "7",
+      "when": 1798740329623,
+      "tag": "0169_card_rede_normalized_keys",
+      "breakpoints": true
     }
   ]
 }

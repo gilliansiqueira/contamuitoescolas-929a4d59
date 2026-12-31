@@ -1,3 +1,4 @@
+import { useSearchParams } from 'react-router-dom';
 import { useMemo, useState } from 'react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useBankAccounts, useBankTransactions, useBankImports, useSchoolFeature } from '@/hooks/useBankPilot';
@@ -34,7 +35,9 @@ export function FluxoBancario({ schoolId, selectedMonth }: Props) {
   const { data: imports = [] } = useBankImports(schoolId);
   const today = todayIso();
   const { data: source } = useDataSource(schoolId);
-  const [tab, setTab] = useState('resumo');
+  const [tabParams,setTabParams] = useSearchParams();
+  const tab = tabParams.get('fbTab') ?? 'resumo';
+  const setTab = (value:string) => setTabParams(p=>{p.set('fbTab',value);return p;});
   const [focus, setFocus] = useState<TableFocus | null>(null);
   const hasInMonth = txs.some(t => t.data.startsWith(selectedMonth.slice(0, 7)));
   const lastTxDate = txs.reduce((m, t) => (t.data > m ? t.data : m), '');

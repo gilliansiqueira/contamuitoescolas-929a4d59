@@ -365,7 +365,7 @@ export function ManagementCenter({ schools, onSelect, onSignOut }: Props) {
   const { data: rawDailyRows = [], isLoading: dailyLoading } = useManagementDailyStatus(today, true);
   // Aba Hoje: "extrato enviado" = extrato recebido hoje; Dia anterior: extrato cobrindo o dia útil anterior.
   const dailyRows = useMemo(() => mode === 'hoje' ? rawDailyRows.map(r => ({ ...r, statement_received: !!r.statement_today })) : rawDailyRows, [mode, rawDailyRows]);
-  const { data: backlog = [], isLoading: backlogLoading } = useManagementBacklog(today, true);
+  const { data: backlog = [], isLoading: backlogLoading, isError: backlogError, refetch: refetchBacklog } = useManagementBacklog(today, true);
   const { data: bankStartMonths, isLoading: bankLoading } = useManagementBankAvailability(true);
   const { data: rows = [], isLoading, isError } = useManagementPortfolio(month, true);
   const { data: responsibleCandidates = [] } = useManagementResponsibleCandidates(isSuperAdmin);
@@ -841,6 +841,7 @@ export function ManagementCenter({ schools, onSelect, onSignOut }: Props) {
             {view !== 'pending' && mode === 'mes' && <Select value={situation} onValueChange={value => setSituation(value as Situation)}><SelectTrigger className="h-9 w-full bg-card text-xs sm:w-[190px]"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">Todas as situações</SelectItem><SelectItem value="finalizado">Finalizadas</SelectItem><SelectItem value="bloqueado">Aguardando cliente</SelectItem><SelectItem value="atrasado">Atrasadas</SelectItem><SelectItem value="atencao">Em andamento</SelectItem><SelectItem value="em_dia">Em dia</SelectItem><SelectItem value="sem_etapas">Sem etapas cadastradas</SelectItem></SelectContent></Select>}
           </div>
 
+          {view === 'pending' && backlogError && <div role="alert" className="rounded-md border border-destructive p-3 text-sm">Não foi possível consultar as pendências. <Button variant="outline" onClick={()=>refetchBacklog()}>Tentar novamente</Button></div>}
           {view === 'pending' ? (
             <ReconciliationBacklog key={focusSchoolId ?? 'all'} rows={backlog} schools={schoolInfo} today={today} search={search} isLoading={backlogLoading} focusSchoolId={focusSchoolId} onOpenSchool={openSchool} />
           ) : view === 'responsible' ? (

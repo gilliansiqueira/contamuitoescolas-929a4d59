@@ -1,3 +1,5 @@
+import { useSearchParams } from 'react-router-dom';
+import { CardPendingList } from './CardPendingList';
 import { supabase } from '@/integrations/supabase/client';
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
@@ -29,6 +31,8 @@ export interface TableFocus { importId: string; from: string; to: string; nonce:
 interface Props { schoolId: string; accounts: BankAccount[]; txs: BankTx[]; defaultFrom: string; defaultTo: string; focus?: TableFocus | null }
 
 export function BankTransactionsTable({ schoolId, accounts, txs, defaultFrom, defaultTo, focus }: Props) {
+  const [viewParams, setViewParams] = useSearchParams();
+  const cardsView = viewParams.get('movView') === 'cards';
   const [accountId, setAccountId] = useState<string>('all');
   const [status, setStatus] = useState<'all' | 'sem_justificativa' | ReconStatus>('all');
   const [from, setFrom] = useState(defaultFrom);
@@ -353,6 +357,8 @@ export function BankTransactionsTable({ schoolId, accounts, txs, defaultFrom, de
 
   return (
     <div className="space-y-3">
+      {isAdmin && <div className="flex gap-2"><Button variant={cardsView ? 'outline' : 'default'} onClick={() => setViewParams(p => { p.delete('movView'); return p; })}>Movimentações do banco</Button><Button variant={cardsView ? 'default' : 'outline'} onClick={() => setViewParams(p => { p.set('movView','cards'); return p; })}>Cartões a baixar ({[...new Map([...cardCov.values()].filter(c=>c.group_id).map(c=>[c.group_id,c.cards_open])).values()].reduce((s,n)=>s+n,0)})</Button></div>}
+      {cardsView && isAdmin && <CardPendingList schoolId={schoolId} until={to} from={from} accountId={accountId} />}
       <div className="flex flex-wrap items-end gap-2 rounded-xl border border-border bg-card p-3">
         <div className="w-48"><label className="text-xs text-muted-foreground">Conta</label>
           <Select value={accountId} onValueChange={setAccountId}>
@@ -456,7 +462,7 @@ export function BankTransactionsTable({ schoolId, accounts, txs, defaultFrom, de
         <div style={{ width: tableWidth, height: 1 }} />
       </div>
       <div ref={tableScrollRef} className="max-h-[75vh] overflow-auto rounded-xl border border-border bg-card" onScroll={e => { if (topScrollRef.current) topScrollRef.current.scrollLeft = e.currentTarget.scrollLeft; }}>
-        <table ref={tableRef} className="w-full min-w-[980px] text-sm">
+        <table hidden={cardsView} ref={tableRef} className="w-full min-w-[980px] text-sm">
           <thead className="sticky top-0 z-20 bg-muted text-left text-xs text-muted-foreground">
             <tr>
               <th className="sticky left-0 z-30 w-[132px] bg-muted p-2"><div className="flex items-center gap-2"><Checkbox checked={rows.length > 0 && selected.size === rows.length} onCheckedChange={toggleAll} aria-label="Selecionar todos" />Ações</div></th>

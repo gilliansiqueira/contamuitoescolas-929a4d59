@@ -37,7 +37,8 @@
 - [x] 4. Tela: cartões dentro do depósito, baixa cartão por cartão, justificativa e avisos (falta ver com depósito real a partir de 18/12)
 - [x] 5. Fechamento do dia travado e Central usando a contagem única
 - [x] 6. Vale só para depósitos a partir de 18/12/2026 (pedido da Bruna); anteriores seguem do jeito antigo — contagem antiga conferida idêntica em todas as empresas
-- [ ] 7. Estender a Rede, PagSeguro, Getnet, Sicredi e Asaas após conferir cada formato
+- [x] 7. Estender a Rede, conferida em Bairro Alto.
+- [ ] Estender PagSeguro, Getnet, Sicredi e Asaas após conferir cada formato.
 
 ## Proteção contra tela branca após publicar
 - [x] Proteger todas as telas carregadas sob demanda e importações auxiliares, sem alterar dados.
@@ -72,3 +73,8 @@
 - [x] Leitura do complemento e reenvio sem duplicar nem sobrescrever edição da equipe
 - [x] Completar dezembro da Praia da Costa a partir do PDF autorizado: 66 nomes, 69 lançamentos e valores preservados
 - [x] Conferir leitura real, saldo e tela com conta temporária: Roberto Santoro em 30/12, R$ 7.000,00; 702 testes passaram
+
+## Cartões em lista e lotes — Stone e Rede
+- [x] Liberar cobertura da Rede e consultas de cartões/lotes sem alterar cálculos financeiros. Bairro Alto: 39 cartões ligados.
+- [x] Lista em Movimentações; lotes expansíveis em Pendências e Cartões; identificadores e baixas persistentes.
+- [x] Exportar identificadores e conferir as três telas com conta temporária; São Carlos e Bairro Alto, computador/celular. Baixa exercitada com resposta simulada, sem alterar cartões reais.

@@ -1,3 +1,6 @@
+import { useSearchParams } from 'react-router-dom';
+import { CardPendingList } from './CardPendingList';
+import { todaySaoPaulo } from '@/hooks/useManagementPortfolio';
 import { useState } from 'react';
 import * as XLSX from 'xlsx';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -90,7 +93,7 @@ function Uploader({ schoolId, kind, onDone }: { schoolId: string; kind: Kind; on
       }
       await db.from('card_sheet_imports').update({ rows_count: novas }).eq('id', imp.id);
       toast.success(`${novas} linhas gravadas${novas < payload.length ? ` (${payload.length - novas} já existiam)` : ''}.`);
-      qc.invalidateQueries({ queryKey: ['cardCoverage', schoolId] }); qc.invalidateQueries({ queryKey: ['bankTransactions', schoolId] });
+      qc.invalidateQueries({ queryKey: ['cardCoverage', schoolId] }); qc.invalidateQueries({ queryKey: ['cardPendingCards', schoolId] }); qc.invalidateQueries({ queryKey: ['management-backlog'] }); qc.invalidateQueries({ queryKey: ['bankTransactions', schoolId] });
       setFile(null); onDone();
     } catch (e: any) { toast.error(e.message); } finally { setSaving(false); }
   };
@@ -225,6 +228,8 @@ function Section({ schoolId, kind, title, icon: Icon, hint }: { schoolId: string
 }
 
 function CardProcessSummary({ schoolId }: { schoolId: string }) {
+  const [,setParams] = useSearchParams();
+  const openList = (value:string) => { setParams(p=>{p.set('cardStatus',value);return p;}); document.getElementById('card-pending-list')?.scrollIntoView({block:'start',behavior:'smooth'}); }; 
   const { data: cov } = useCardCoverage(schoolId);
   const list = [...(cov?.values() ?? [])];
   const groups = new Map<string, { open: number; total: number }>();
@@ -234,11 +239,11 @@ function CardProcessSummary({ schoolId }: { schoolId: string }) {
   return (
     <div className="rounded-lg border border-border bg-card p-3 text-sm" data-testid="resumo-processo-cartoes">
       <p className="font-medium text-foreground">Baixa de cartões pela planilha — vale para depósitos a partir de {fmtDate(CARD_RECON_START)}</p>
-      <p className="mt-1 text-xs text-muted-foreground">Envie aqui a planilha de recebimentos da Stone. Cada depósito de cartão do extrato é aberto em cartões na aba Movimentações, para dar baixa um a um. Depósitos anteriores seguem como antes.</p>
+      <p className="mt-1 text-xs text-muted-foreground">Envie aqui a planilha de recebimentos da Stone ou Rede. Cada depósito de cartão do extrato é aberto em cartões na aba Movimentações, para dar baixa um a um. Depósitos anteriores seguem como antes.</p>
       <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
         <Stat l="Depósitos cobertos" v={String(list.filter(c => c.group_id).length)} />
-        <Stat l="Cartões baixados" v={`${total - open} de ${total}`} />
-        <Stat l="Cartões a baixar" v={String(open)} />
+        <button type="button" aria-label="Ver todos os cartões" className="text-left" onClick={()=>openList('all')}><Stat l="Cartões baixados" v={`${total - open} de ${total}`} /></button>
+        <button type="button" aria-label="Ver cartões a baixar" className="text-left" onClick={()=>openList('open')}><Stat l="Cartões a baixar" v={String(open)} /></button>
         <Stat l="Depósitos sem planilha" v={String(list.filter(c => c.sem_planilha).length)} />
       </div>
     </div>
@@ -250,6 +255,7 @@ export function CardSheetsPanel({ schoolId }: { schoolId: string }) {
   return (
     <div className="space-y-4">
       <CardProcessSummary schoolId={schoolId} />
+      <CardPendingList schoolId={schoolId} until={todaySaoPaulo()} lots />
       <p className="text-xs text-muted-foreground">Material de conferência dos cartões. Nada aqui altera receitas, despesas ou saldo — o valor oficial continua vindo do extrato.</p>
       <div className="grid gap-4 lg:grid-cols-2">
         <Section schoolId={schoolId} kind="recebimento" title="Recebimentos das adquirentes" icon={CreditCard} hint="Planilha de recebimentos/agenda da maquininha (Stone, Cielo, Getnet…)." />

@@ -9430,6 +9430,40 @@ export type Database = {
       card_like: { Args: { _d: string }; Returns: boolean }
       card_money: { Args: { _j: Json }; Returns: number }
       card_norm_key: { Args: { _k: string }; Returns: string }
+      card_pending_cards: {
+        Args: { _school: string; _until: string }
+        Returns: {
+          account_id: string
+          account_name: string
+          adquirente: string
+          bandeira: string
+          bruto: number
+          categoria: string
+          data_pagamento: string
+          data_venda: string
+          deposit_date: string
+          deposit_id: string
+          final_cartao: string
+          forma: string
+          group_id: string
+          id: string
+          liquido: number
+          lot_cards: number
+          lot_open: number
+          lot_settled: number
+          lot_total: number
+          note: string
+          nsu: string
+          parcela: string
+          precisa_baixa: boolean
+          reason_id: string
+          settled_at: string
+          settled_by_email: string
+          situacao: string
+          status: string
+          terminal: string
+        }[]
+      }
       card_raw_get: { Args: { _key: string; _raw: Json }; Returns: Json }
       card_recon_start: { Args: Record<PropertyKey, never>; Returns: string }
       card_refresh_coverage: { Args: { _school: string }; Returns: number }
@@ -9613,6 +9647,28 @@ export type Database = {
           data: string
           descricao: string
           justification_note: string
+          reason_name: string
+          school_id: string
+          tipo: string
+          transaction_id: string
+          valor: number
+        }[]
+      }
+      get_management_reconciliation_backlog_v2: {
+        Args: { _day: string }
+        Returns: {
+          account_name: string
+          adquirente: string
+          card_row_id: string
+          data: string
+          descricao: string
+          final_cartao: string
+          group_id: string
+          justification_note: string
+          kind: string
+          lot_settled: number
+          lot_total: number
+          nsu: string
           reason_name: string
           school_id: string
           tipo: string
