@@ -1,5 +1,9 @@
 # Roadmap
 
+## Padronização visual das pendências
+- [x] Entradas e lotes verdes, saídas vermelhas; rótulos de direção e apresentação uniforme sem alterar cálculos.
+- [x] Conferidos São Carlos e Bairro Alto com conta temporária: lote fechado/expandido, entrada, saída, depósito sem detalhamento, celular e aba Cartões; 22 testes aprovados e compilação sem erros.
+
 ## São Carlos — duplicados no Banco do Brasil
 - [x] Guardadas 14 cópias de segurança e removidas apenas as repetições; preservados os 22 novos e 61 originais OFX de 01–17/12
 - [x] Conferidos vínculos e saldo corrente por consulta: 18/12 R$ 0,00 após movimentos posteriores ao OFX; 28/12 R$ 16.599,92; planilha sem saldo impresso, sem conferência visual com conta da usuária

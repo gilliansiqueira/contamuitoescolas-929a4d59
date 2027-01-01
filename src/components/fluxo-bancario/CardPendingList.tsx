@@ -34,10 +34,10 @@ export function CardPendingList({schoolId, until, from = '', accountId = 'all', 
  {message && <p role="status" className="rounded-md border border-warning/40 bg-warning/10 p-3 text-sm">{message}</p>}
  {availability.isError && <p role="alert">Não foi possível conferir a disponibilidade dos lotes. <Button variant="outline" onClick={()=>availability.refetch()}>Tentar novamente</Button></p>}
  {query.isError ? <div role="alert">Não foi possível consultar os cartões. <Button variant="outline" onClick={()=>query.refetch()}>Tentar novamente</Button></div> : query.isLoading ? <p>Carregando cartões…</p> : !visible.length ? <p>Nenhum cartão neste filtro.</p> : lots ? groups.map(g=><details key={g.id} className="group rounded-md border border-border">
- <summary className="flex list-none cursor-pointer flex-wrap items-center gap-2 p-3 text-sm"><ChevronDown className="h-4 w-4 transition-transform group-open:rotate-180"/><strong>Lote de cartões {lotBrand(g.cards)} — {g.cards[0].adquirente}</strong> · {fmtDate(g.date)} · {g.account}<span className="ml-2">Total {fmtBRL(g.total)} · Baixado {fmtBRL(g.settled)} · <strong>Pendente {fmtBRL(g.open)}</strong> (1 pendência · {g.cards.length} cartões)</span></summary>
+ <summary className="flex list-none cursor-pointer flex-wrap items-center gap-3 p-3 text-sm"><ChevronDown className="h-4 w-4 transition-transform group-open:rotate-180"/><div className="min-w-0 flex-1"><span className="text-xs font-semibold text-success">Entrada · Cartões</span><div className="font-semibold">Lote de cartões {lotBrand(g.cards)} — {g.cards[0].adquirente}</div><div className="text-xs text-muted-foreground">{fmtDate(g.date)} · {g.account} · Total {fmtBRL(g.total)} · Baixado {fmtBRL(g.settled)}</div><div className="text-xs text-muted-foreground">1 pendência · {g.cards.length} cartões</div></div><strong className="ml-auto text-right text-success tabular-nums"><span className="block text-xs font-medium">Pendente</span>{fmtBRL(g.open)}</strong></summary>
  <CardSettlementPanel schoolId={schoolId} cards={g.cards} day={g.date} groupId={g.id}/>
  </details>) : <>
- <p className="text-xs text-muted-foreground">{groups.length} lotes · Pendente {fmtBRL(groups.reduce((sum,g)=>sum+g.open,0))}</p>
+ <p className="text-xs text-muted-foreground">{groups.length} lotes · <span className="font-semibold text-success">Pendente {fmtBRL(groups.reduce((sum,g)=>sum+g.open,0))}</span></p>
  <CardSettlementPanel schoolId={schoolId} cards={visible} day={until} groupId="lista"/>
  </>}
  </section>;
