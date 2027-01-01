@@ -1010,6 +1010,7 @@ export type Database = {
           total_entradas: number
           total_linhas: number
           total_saidas: number
+          upload_alerts: NonNullable<Json>
         }
         ComputedFields: never
         Insert: {
@@ -1035,6 +1036,7 @@ export type Database = {
           total_entradas?: number
           total_linhas?: number
           total_saidas?: number
+          upload_alerts?: NonNullable<Json>
         }
         Update: {
           account_id?: string
@@ -1059,6 +1061,7 @@ export type Database = {
           total_entradas?: number
           total_linhas?: number
           total_saidas?: number
+          upload_alerts?: NonNullable<Json>
         }
         Relationships: [
           {
@@ -1672,6 +1675,7 @@ export type Database = {
           source_file: string
           total_bruto: number
           total_liquido: number
+          upload_alerts: NonNullable<Json>
           uploaded_by: string | null
         }
         ComputedFields: never
@@ -1689,6 +1693,7 @@ export type Database = {
           source_file: string
           total_bruto?: number
           total_liquido?: number
+          upload_alerts?: NonNullable<Json>
           uploaded_by?: string | null
         }
         Update: {
@@ -1705,6 +1710,7 @@ export type Database = {
           source_file?: string
           total_bruto?: number
           total_liquido?: number
+          upload_alerts?: NonNullable<Json>
           uploaded_by?: string | null
         }
         Relationships: [
@@ -9529,6 +9535,10 @@ export type Database = {
           status: string
           terminal: string
         }[]
+      }
+      card_import_add_warning: {
+        Args: { _import: string; _message: string }
+        Returns: undefined
       }
       card_like: { Args: { _d: string }; Returns: boolean }
       card_lot_availability: {

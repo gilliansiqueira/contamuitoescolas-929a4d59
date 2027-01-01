@@ -29,10 +29,10 @@ describe('apelidos da empresa nos arquivos', () => {
     expect(headerIdentity(bb).holderName).toBe('AMEC - SERVICOS E LIVROS EDUCACIONAIS LTDA');
   });
 
-  it('nome único de outra empresa bloqueia; nome ambíguo só gera aviso', () => {
+  it('nome único de outra empresa e nome ambíguo geram aviso', () => {
     const other = [{ alias: 'AMEC', status: 'other' as const, other_school: 'Bairro Alto' }];
     expect(foreignAliasMessage(other, 'planilha')).toContain('Bairro Alto');
-    expect(foreignAliasMessage(other, 'planilha')).toContain('Nada foi importado');
+    expect(foreignAliasMessage(other, 'planilha')).not.toContain('Nada foi importado');
     expect(foreignAliasMessage([{ alias: 'AMEC', status: 'own', other_school: null }], 'planilha')).toBeNull();
     expect(ambiguousAliasWarning([{ alias: 'AMEC', status: 'ambiguous', other_school: null }])).toContain('mais de uma empresa');
   });

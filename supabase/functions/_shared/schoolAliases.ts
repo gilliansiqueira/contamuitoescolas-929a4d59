@@ -31,7 +31,7 @@ export function foreignAliasMessage(matches: SchoolAliasMatch[], kind: 'extrato'
   if (!other.length) return null;
   const companies = [...new Set(other.map(match => match.other_school ?? 'outra empresa'))].join(', ');
   const names = other.map(match => match.alias).join(', ');
-  return `${kind === 'planilha' ? 'Esta' : 'Este'} ${kind} identifica ${names} — empresa ${companies} —, não a empresa selecionada. Nada foi importado.`;
+  return `${kind === 'planilha' ? 'Esta' : 'Este'} ${kind} parece identificar ${names} — empresa ${companies} —, não a empresa selecionada. Confira antes de continuar.`;
 }
 
 export function ambiguousAliasWarning(matches: SchoolAliasMatch[]): string | null {

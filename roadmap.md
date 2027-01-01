@@ -93,3 +93,9 @@
 - [ ] Arquivo sem número de conta (PDF em foto, algumas planilhas): conferência pela continuidade do saldo ainda não bloqueia; segue o aviso atual.
 - [x] Removidos os 4 envios antigos na empresa errada (1.047 linhas, sem baixas/ligações), com auditoria e sem órfãos; Bairro Alto = AMEC reconhecido por apelido exato em extratos e planilhas, com recusa em outra empresa.
 - [ ] Central: marcar a empresa como atrasada no placar quando faltar a planilha do dia (hoje aparece no aviso e na tarefa).
+
+## Avisos de importação sem bloqueio por identidade
+- [x] Extratos e planilhas: divergências de empresa/conta/maquininha com aviso e continuação registrada, preservando permissões e leitura confiável.
+- [x] Tela única com alertas de cobertura e saldo, e encaminhamento de relatório de cartão para Cartões; conferida com conta temporária no computador e celular, gravações simuladas.
+- [x] Testes das regras e documentação: 759 testes da plataforma, 13 das funções e 10 verificações SQL isoladas; compilação sem erros.
+- [ ] Publicar as novas telas no site oficial — aguarda ação da Bruna. Não foi feita importação real até o fim no banco de produção.

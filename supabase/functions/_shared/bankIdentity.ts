@@ -146,8 +146,8 @@ export function resolveHolder<T extends RegisteredIdentity>(account: T, entityCn
 export class IdentityMismatchError extends Error { constructor(message: string) { super(message); this.name = 'IdentityMismatchError'; } }
 export interface IdentityCheck { verified: boolean; warnings: string[]; fields: Record<IdentityField, FieldResult | 'absent'> }
 const LABEL: Record<IdentityField, string> = { bankCode: 'banco', branch: 'agência', account: 'conta', holderDocument: 'titular' };
-/** Throws IdentityMismatchError only for concrete divergences; everything else returns warnings. */
-export function checkStatementIdentity(identity: StatementIdentity | undefined, registered: RegisteredIdentity, schoolId: string, opts: { sharedRegistration?: boolean } = {}): IdentityCheck {
+/** Legacy callers may reject concrete divergence; file imports use warningOnly without relaxing destination access. */
+export function checkStatementIdentity(identity: StatementIdentity | undefined, registered: RegisteredIdentity, schoolId: string, opts: { sharedRegistration?: boolean; warningOnly?: boolean } = {}): IdentityCheck {
   if (registered.school_id !== schoolId) throw new IdentityMismatchError('A conta escolhida não pertence à empresa selecionada. Nenhum dado foi importado.');
   const amb = new Set<IdentityField>(identity?.ambiguousFields?.length ? identity.ambiguousFields : identity?.ambiguous ? ['bankCode', 'branch', 'account', 'holderDocument'] : []);
   const fields: IdentityCheck['fields'] = {
@@ -163,14 +163,14 @@ export function checkStatementIdentity(identity: StatementIdentity | undefined, 
   else if (!/^(?:\d{11}|\d{14})$/.test(regDoc)) fields.holderDocument = 'missing';
   else fields.holderDocument = fileDoc === regDoc ? 'match' : 'mismatch';
   const wrong = (Object.keys(fields) as IdentityField[]).filter(k => fields[k] === 'mismatch').map(k => LABEL[k]);
-  if (wrong.length) throw new IdentityMismatchError(`O arquivo é de outra conta: ${wrong.join(', ')} ${wrong.length > 1 ? 'não conferem' : 'não confere'} com a conta selecionada. Nenhum dado foi importado. Se o cadastro da conta estiver errado, corrija-o antes.`);
-  const unconfirmed = (['bankCode', 'branch', 'account'] as IdentityField[]).filter(k => fields[k] !== 'match').map(k => LABEL[k]);
+  if (wrong.length && !opts.warningOnly) throw new IdentityMismatchError(`O arquivo é de outra conta: ${wrong.join(', ')} ${wrong.length > 1 ? 'não conferem' : 'não confere'} com a conta selecionada. Nenhum dado foi importado. Se o cadastro da conta estiver errado, corrija-o antes.`);
+  const unconfirmed = (['bankCode', 'branch', 'account'] as IdentityField[]).filter(k => fields[k] !== 'match' && !(opts.warningOnly && fields[k] === 'mismatch')).map(k => LABEL[k]);
   if (fields.holderDocument === 'missing' || fields.holderDocument === 'uncertain') unconfirmed.push(LABEL.holderDocument);
-  const warnings: string[] = [];
+  const warnings: string[] = wrong.length ? [`O arquivo parece ser de outra conta: ${wrong.join(', ')} diverge(m) do destino selecionado (${registered.banco ?? 'banco não cadastrado'}).${fields.bankCode === 'mismatch' ? ` Banco indicado no arquivo: ${identity?.bankCode}.` : ''} Confira antes de continuar.`] : [];
   if (unconfirmed.length) warnings.push(`Não deu para confirmar pelo arquivo: ${unconfirmed.join(', ')}. A importação segue normalmente; confira se escolheu a conta certa.`);
   if (registered.holder_conflict) warnings.push('O titular específico cadastrado nesta conta está inconsistente; o titular não foi conferido.');
   if (opts.sharedRegistration) warnings.push('Existe outro cadastro com o mesmo banco, agência e conta. A importação segue; confira o vínculo das contas.');
-  return { verified: !unconfirmed.length && !registered.holder_conflict && !opts.sharedRegistration && amb.size === 0, warnings, fields };
+  return { verified: !wrong.length && !unconfirmed.length && !registered.holder_conflict && !opts.sharedRegistration && amb.size === 0, warnings, fields };
 }
 /**
  * Identity strong enough to learn an account from, or to prove the file belongs to another one:
@@ -200,6 +200,7 @@ export function findIdentityOwner<T extends RegisteredIdentity & { id: string }>
 export function canLearnIdentity(check: IdentityCheck, alreadyVerified: boolean | undefined): boolean {
   if (alreadyVerified) return false;
   const f = check.fields;
+  if (Object.values(f).includes('mismatch')) return false;
   if (f.bankCode === 'uncertain' || f.branch === 'uncertain' || f.account !== 'missing') return false;
   return true;
 }

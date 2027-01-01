@@ -84,6 +84,7 @@ export interface BankImport {
   id: string; account_id: string; file_name: string; file_path: string | null; formato: string;
   periodo_inicio: string | null; periodo_fim: string | null; total_linhas: number; inseridas: number;
   duplicadas: number; total_entradas: number; total_saidas: number; created_at: string;
+  upload_alerts?: { warnings?: string[]; acknowledged_by?: string; acknowledged_at?: string };
   saldo_final_informado?: number | null; saldo_aplicado_informado?: number | null;
 }
 
