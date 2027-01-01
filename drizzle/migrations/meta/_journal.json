@@ -1254,6 +1254,13 @@
       "when": 1798813249476,
       "tag": "0178_card_import_review_actor",
       "breakpoints": true
+    },
+    {
+      "idx": 179,
+      "version": "7",
+      "when": 1798815133882,
+      "tag": "0179_card_lots_since_september_and_open_status",
+      "breakpoints": true
     }
   ]
 }

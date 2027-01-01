@@ -113,6 +113,6 @@ export function usePendingCards(schoolId: string, until: string, enabled = true)
 
 export function useCardAvailability(schoolId: string, from: string, until: string) {
  return useQuery({queryKey:['cardAvailability',schoolId,from,until],enabled:!!schoolId,queryFn:async()=>{
- const {data,error}=await db.rpc('card_lot_availability',{_school:schoolId,_from:from || '2026-12-18',_until:until}); if(error)throw error; return data?.[0];
+ const {data,error}=await db.rpc('card_lot_availability',{_school:schoolId,_from:from || '2026-09-01',_until:until}); if(error)throw error; return data?.[0];
  }});
 }

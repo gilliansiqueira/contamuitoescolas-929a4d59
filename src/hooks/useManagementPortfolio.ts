@@ -111,6 +111,7 @@ export interface DailyStatusRow {
 }
 export interface BacklogRow {
   kind?: string; card_row_id?: string | null; group_id?: string | null; nsu?: string | null; final_cartao?: string | null; adquirente?: string | null; lot_total?: number | null; lot_settled?: number | null;
+  lot_nivel?: string | null; card_detail_status?: string | null; card_detail_sent_at?: string | null; card_detail_diff?: number | null;
   transaction_id: string; school_id: string; data: string; descricao: string; valor: number; tipo: string; account_name: string | null; reason_name?: string | null; justification_note?: string | null;
 }
 
@@ -143,10 +144,10 @@ export function useManagementBacklog(day: string, enabled = true) {
     queryFn: async () => {
       const all: BacklogRow[] = [];
       for (let from = 0; ;) {
-        const { data, error } = await (supabase as any).rpc('get_management_reconciliation_backlog_v2', { _day: day }).range(from, from + 999);
+        const { data, error } = await (supabase as any).rpc('get_management_reconciliation_backlog_v3', { _day: day }).range(from, from + 999);
         if (error) throw error;
         const rows = (data ?? []) as any[];
-        all.push(...rows.map(r => ({ ...r, valor: Number(r.valor) })));
+        all.push(...rows.map(r => ({ ...r, valor: Number(r.valor), card_detail_diff: r.card_detail_diff == null ? null : Number(r.card_detail_diff) })));
         if (!rows.length) break;
         from += rows.length;
       }

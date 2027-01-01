@@ -326,7 +326,7 @@ export function BankTransactionsTable({ schoolId, accounts, txs, defaultFrom, de
   const apply = async (ids: string[], st: ReconStatus, note?: string | null) => {
     if (!ids.length) return;
     if (st === 'conciliado') {
-      const comCartao = ids.filter(id => blocksWholeReconcile(cardCov.get(id)));
+      const comCartao = ids.filter(id => blocksWholeReconcile(cardCov.get(id), txs.find(t => t.id === id)?.data));
       if (comCartao.length) { toast.error(`${comCartao.length} depósito(s) de cartão têm cartões em aberto: dê baixa cartão por cartão (clique em "Cartões" na linha).`, { duration: 8000 }); setCardOpen(s => new Set([...s, ...comCartao])); return; }
       const semSub = txs.filter(t => ids.includes(t.id) && opSemSub(t));
       if (semSub.length) { toast.error(`Escolha a subcategoria da operação antes de conciliar (${semSub.length} lançamento(s)).`); return; }

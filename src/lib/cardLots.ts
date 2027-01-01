@@ -35,7 +35,24 @@ export function lotBrand(cards: { bandeira?: string | null; descricao?: string }
 export function cardAvailabilityMessage(a: {sheet_rows: number; eligible_rows: number; linked_rows: number; open_status_rows: number; unsupported_rows: number}) {
  if(!Number(a.sheet_rows)) return 'Falta a planilha de recebimentos deste período. Envie a planilha e o extrato correspondente para abrir os lotes.';
  if(Number(a.unsupported_rows)===Number(a.sheet_rows)) return 'O controle individual está disponível para Stone e Rede. Esta planilha é de outra maquininha.';
- if(!Number(a.eligible_rows) && Number(a.open_status_rows)) return 'A planilha informa “Aberto”, não pagamento confirmado. Envie uma planilha atualizada de recebimentos pagos ou agendados; o depósito continua pendente, sem baixa automática.';
+ if(!Number(a.linked_rows) && !Number(a.eligible_rows) && Number(a.open_status_rows)) return 'A planilha informa “Aberto” e os valores não conferem com depósitos já lançados no extrato. Envie o extrato do mesmo período ou uma planilha atualizada; o depósito continua pendente, sem baixa automática.';
  if(Number(a.linked_rows)<Number(a.eligible_rows)) return 'Há recebimentos sem ligação segura ao extrato. Confira se o extrato do mesmo período foi enviado e se os valores dos depósitos fecham com a planilha.';
  return '';
 }
+
+/** Why a pending card deposit has no lot (server: card_deposit_detail). Presentation only. */
+export interface CardDetailInfo { card_detail_status?: string | null; card_detail_sent_at?: string | null; card_detail_diff?: number | null }
+const money = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+export function cardDetailLabel(r: CardDetailInfo): { short: string; long: string } | null {
+ const sent = r.card_detail_sent_at ? new Date(r.card_detail_sent_at).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' }) : null;
+ const diff = r.card_detail_diff == null ? '' : ` Diferença entre extrato e planilha: ${money(Number(r.card_detail_diff))}.`;
+ switch (r.card_detail_status) {
+  case 'sem_planilha': return { short: 'Planilha não enviada', long: 'Sem detalhamento: a planilha de recebimentos deste dia não foi enviada.' };
+  case 'planilha_aberta': return { short: 'Planilha “Aberto” — valor não confere', long: `Sem detalhamento: a planilha${sent ? ` enviada em ${sent}` : ''} ainda marca “Aberto” e a soma não bate com o extrato.${diff} Envie a planilha atualizada.` };
+  case 'outra_maquininha': return { short: 'Maquininha sem detalhamento', long: 'Sem detalhamento: a planilha deste dia é de uma maquininha que ainda não abre em cartões (só Stone e Rede).' };
+  case 'nao_fecha': return { short: 'Valores não fecham', long: `Sem detalhamento: há planilha neste dia, mas a soma não bate com o depósito.${diff}` };
+  default: return null;
+ }
+}
+/** Lot linked from rows the sheet still marks "Aberto", confirmed by an equal deposit in the statement. */
+export const lotConfirmedByStatement = (nivel?: string | null) => !!nivel && nivel.endsWith('_aberto');

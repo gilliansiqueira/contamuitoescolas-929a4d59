@@ -64,6 +64,7 @@ export function CardSettlementPanel({ schoolId, coverage, day, groupId, cards, i
       <div className="flex flex-wrap items-center gap-2">
         <span className="font-medium text-foreground">{cards.filter(c => c.precisa_baixa).length - open.length} de {cards.filter(c => c.precisa_baixa).length} cartões baixados</span>
         {open.length > 0 && <span className="text-warning">faltam {fmtBRL(open.reduce((s, c) => s + (c.liquido ?? 0), 0))}</span>}
+        {coverage?.nivel?.endsWith('_aberto') && <span className="text-info">planilha ainda marca “Aberto”; confirmado pelo extrato</span>}
         {Math.abs(coverage?.diferenca ?? 0) >= 0.01 && <span className="text-muted-foreground">arredondamento do banco: {fmtBRL(coverage?.diferenca ?? 0)}</span>}
         <span className="flex-1" />
         {sel.size > 0 && <>

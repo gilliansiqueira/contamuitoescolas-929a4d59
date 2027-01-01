@@ -6,7 +6,9 @@
  */
 
 /** Depósitos de cartão a partir desta data são abertos em cartões (mesma data de card_recon_start() no servidor). */
-export const CARD_RECON_START = '2026-12-18';
+export const CARD_RECON_START = '2026-09-01';
+/** A partir daqui o cartão sem baixa segue pendente mesmo com o depósito conciliado (card_settle_required_from() no servidor); antes, conciliar o depósito inteiro continua valendo. */
+export const CARD_SETTLE_REQUIRED_FROM = '2026-12-18';
 /** Justificativa obrigatória a partir daqui (mesma data do fechamento do dia). */
 const JUSTIFY_START = '2026-10-01';
 
@@ -62,7 +64,7 @@ export interface PendingSummary {
 export function pendingSummary(txs: PendTx[], cov: Map<string, CardCoverage>, until: string): PendingSummary {
   const out: PendingSummary = { lancamentos: { n: 0, valor: 0 }, cartoes: { n: 0, valor: 0, depositos: 0, lotes: 0 }, semPlanilha: { n: 0, valor: 0 }, bloqueios: { lancamentos: 0, cartoes: 0, planilhas: 0 } };
   const seen = new Set<string>();
-  const list = txs.filter(t => (t.recon_status === 'pendente' || (cov.get(t.id)?.cards_open ?? 0) > 0) && !t.is_forecast && t.data <= until).sort((a, b) => a.id.localeCompare(b.id));
+  const list = txs.filter(t => (t.recon_status === 'pendente' || ((cov.get(t.id)?.cards_open ?? 0) > 0 && t.data >= CARD_SETTLE_REQUIRED_FROM)) && !t.is_forecast && t.data <= until).sort((a, b) => a.id.localeCompare(b.id));
   for (const t of list) {
     const c = cov.get(t.id);
     const v = Math.abs(Number(t.valor));
@@ -93,7 +95,7 @@ export function pendingSummary(txs: PendTx[], cov: Map<string, CardCoverage>, un
 export const sheetRowCounts = (situacao?: string | null) => !situacao || situacao === 'Pago' || situacao === 'Agendado';
 
 /** Depósito coberto com cartão em aberto não pode ser conciliado inteiro: a baixa é cartão por cartão. */
-export const blocksWholeReconcile = (c?: CardCoverage | null) => !!c?.group_id && c.cards_open > 0;
+export const blocksWholeReconcile = (c?: CardCoverage | null, data?: string | null) => !!c?.group_id && c.cards_open > 0 && (!data || data >= CARD_SETTLE_REQUIRED_FROM);
 
 /** Texto de depósito de cartão no extrato (espelho de `card_like` no servidor). Só para avisos: nunca classifica nem calcula. */
 export const isCardDepositText = (d: string | null | undefined) =>

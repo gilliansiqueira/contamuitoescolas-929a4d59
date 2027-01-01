@@ -16,6 +16,6 @@ describe('unidades de pendência',()=>{
  it('lotes e lançamentos comuns contam separadamente',()=>expect(countPendingUnits([c('1',10),c('2',20,'master'),{school_id:'school',transaction_id:'pix',valor:30}])).toBe(3));
  it('empresas diferentes não se misturam e filtros contam apenas o lote visível',()=>{expect(countPendingUnits([c('1',10),{...c('2',20),school_id:'other'}])).toBe(2);expect(countPendingUnits([c('1',10)])).toBe(1);});
  it('totalmente baixado não gera unidade de pendência',()=>expect(countPendingUnits([])).toBe(0));
- it('planilha Aberto não é convertida em pagamento',()=>expect(cardAvailabilityMessage({sheet_rows:10,eligible_rows:0,linked_rows:0,open_status_rows:10,unsupported_rows:0})).toContain('não pagamento confirmado'));
+ it('planilha Aberto não é convertida em pagamento',()=>expect(cardAvailabilityMessage({sheet_rows:10,eligible_rows:0,linked_rows:0,open_status_rows:10,unsupported_rows:0})).toContain('não conferem com depósitos'));
  it('explica ligação incompleta e outras maquininhas',()=>{expect(cardAvailabilityMessage({sheet_rows:10,eligible_rows:10,linked_rows:2,open_status_rows:0,unsupported_rows:0})).toContain('sem ligação segura');expect(cardAvailabilityMessage({sheet_rows:10,eligible_rows:0,linked_rows:0,open_status_rows:0,unsupported_rows:10})).toContain('outra maquininha');});
 });

@@ -9513,6 +9513,15 @@ export type Database = {
         }[]
       }
       card_date: { Args: { _j: Json }; Returns: string }
+      card_deposit_acquirer: { Args: { _d: string }; Returns: string }
+      card_deposit_detail: {
+        Args: { _data: string; _descricao: string; _school: string }
+        Returns: {
+          diff: number
+          sent_at: string
+          status: string
+        }[]
+      }
       card_group_cards: {
         Args: { _day?: string; _group: string; _school: string }
         Returns: {
@@ -9541,6 +9550,10 @@ export type Database = {
         Returns: undefined
       }
       card_like: { Args: { _d: string }; Returns: boolean }
+      card_lot_active: {
+        Args: { _data: string; _recon_source: string; _recon_status: string }
+        Returns: boolean
+      }
       card_lot_availability: {
         Args: { _from: string; _school: string; _until: string }
         Returns: {
@@ -9619,6 +9632,10 @@ export type Database = {
           _school: string
         }
         Returns: number
+      }
+      card_settle_required_from: {
+        Args: Record<PropertyKey, never>
+        Returns: string
       }
       card_sheets_required: {
         Args: { _day: string; _school: string }
@@ -9812,6 +9829,32 @@ export type Database = {
           group_id: string
           justification_note: string
           kind: string
+          lot_settled: number
+          lot_total: number
+          nsu: string
+          reason_name: string
+          school_id: string
+          tipo: string
+          transaction_id: string
+          valor: number
+        }[]
+      }
+      get_management_reconciliation_backlog_v3: {
+        Args: { _day: string }
+        Returns: {
+          account_name: string
+          adquirente: string
+          card_detail_diff: number
+          card_detail_sent_at: string
+          card_detail_status: string
+          card_row_id: string
+          data: string
+          descricao: string
+          final_cartao: string
+          group_id: string
+          justification_note: string
+          kind: string
+          lot_nivel: string
           lot_settled: number
           lot_total: number
           nsu: string

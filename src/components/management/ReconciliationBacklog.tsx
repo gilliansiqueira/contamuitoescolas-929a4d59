@@ -1,5 +1,5 @@
 import { BacklogItems } from '@/components/fluxo-bancario/CardLotRow';
-import { countPendingUnits, pendingUnits, pendingUnitsValue, cardFinal } from '@/lib/cardLots';
+import { countPendingUnits, pendingUnits, pendingUnitsValue, cardFinal, cardDetailLabel, lotConfirmedByStatement } from '@/lib/cardLots';
 import { useMemo, useState } from 'react';
 import type { BacklogRow } from '@/hooks/useManagementPortfolio';
 import { Button } from '@/components/ui/button';
@@ -9,6 +9,7 @@ import { exportPendenciasXlsx, exportTeamBacklogXlsx } from '@/lib/bankStatement
 
 const slug = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 const tipoLabel = (t: string) => (t === 'entrada' ? 'Entrada' : 'Saída');
+const detalheOf = (r: BacklogRow) => r.card_row_id ? (lotConfirmedByStatement(r.lot_nivel) ? 'Detalhado (planilha “Aberto”, confirmado pelo extrato)' : 'Detalhado') : (cardDetailLabel(r)?.short ?? '');
 const motivoOf = (r: BacklogRow) => r.reason_name ?? (r.data >= '2026-10-01' ? 'Sem justificativa' : '');
 
 interface SchoolInfo { school_id: string; school_name: string; responsible_user_id: string | null; responsibleLabel: string }
@@ -35,6 +36,7 @@ export function ReconciliationBacklog({ rows, schools, today, search, isLoading,
   const [openSchool, setOpenSchool] = useState<string | null>(focusSchoolId);
   const [openDays, setOpenDays] = useState<Set<string>>(new Set());
   const [reasonFilter, setReasonFilter] = useState<string | null>(null);
+  const [noDetailOnly, setNoDetailOnly] = useState<string | null>(null);
 
   const responsibles = useMemo(() => {
     const m = new Map<string, string>();
@@ -101,7 +103,7 @@ export function ReconciliationBacklog({ rows, schools, today, search, isLoading,
         <Select value={age} onValueChange={v => setAge(v as Age)}><SelectTrigger className="h-9 bg-card text-xs sm:w-[200px]"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">Qualquer idade</SelectItem><SelectItem value="1">De ontem (1 dia)</SelectItem><SelectItem value="2-3">2 a 3 dias</SelectItem><SelectItem value="4+">Mais de 3 dias</SelectItem></SelectContent></Select>
         <Select value={direction} onValueChange={v => setDirection(v as 'all' | 'entrada' | 'saida')}><SelectTrigger className="h-9 bg-card text-xs sm:w-[200px]"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">Entradas e saídas</SelectItem><SelectItem value="entrada">Só entradas (receitas)</SelectItem><SelectItem value="saida">Só saídas (despesas)</SelectItem></SelectContent></Select>
         <p className="self-center text-[11px] text-muted-foreground sm:ml-auto">Dias anteriores a hoje, desde 01/09/2026. Conciliou, sai da lista.</p>
-        <Button size="sm" variant="outline" className="h-9 text-xs" disabled={isLoading || !filtered.length} onClick={() => exportTeamBacklogXlsx(`pendencias-equipe-${today}.xlsx`, today, filtered.map(r => { const s = schools.get(r.school_id)!; return { empresa: s.school_name, responsavel: s.responsibleLabel, data: r.data, conta: r.account_name ?? '', descricao: r.descricao, tipo: tipoLabel(r.tipo), valor: r.tipo === 'entrada' ? Math.abs(r.valor) : -Math.abs(r.valor), motivo: motivoOf(r), observacao: r.justification_note ?? '', nsu: r.nsu ?? '', final: cardFinal(r) ?? '' }; }))}><Download className="mr-1 h-3.5 w-3.5" />Baixar Excel</Button>
+        <Button size="sm" variant="outline" className="h-9 text-xs" disabled={isLoading || !filtered.length} onClick={() => exportTeamBacklogXlsx(`pendencias-equipe-${today}.xlsx`, today, filtered.map(r => { const s = schools.get(r.school_id)!; return { empresa: s.school_name, responsavel: s.responsibleLabel, data: r.data, conta: r.account_name ?? '', descricao: r.descricao, tipo: tipoLabel(r.tipo), valor: r.tipo === 'entrada' ? Math.abs(r.valor) : -Math.abs(r.valor), motivo: motivoOf(r), observacao: r.justification_note ?? '', nsu: r.nsu ?? '', final: cardFinal(r) ?? '', detalhe: detalheOf(r) }; }))}><Download className="mr-1 h-3.5 w-3.5" />Baixar Excel</Button>
       </div>
       {!isLoading && groups.length === 0 && <div className="rounded-lg border bg-card p-10 text-center text-sm text-muted-foreground">Nenhuma pendência de conciliação. Tudo em dia!</div>}
       {groups.map(g => (
@@ -117,7 +119,7 @@ export function ReconciliationBacklog({ rows, schools, today, search, isLoading,
                 <span className="flex items-center gap-1 font-semibold">{s.total}<ChevronDown className={`h-3.5 w-3.5 transition-transform ${isOpen ? 'rotate-180' : ''}`} /></span>
               </button>
               {isOpen && <div className="border-t bg-muted/10 px-4 py-3">
-                <div className="mb-2 flex items-center justify-between gap-2"><span className="text-[11px] text-muted-foreground">{s.total} pendências · {brl(s.value)}</span><span className="flex gap-1.5"><Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => exportPendenciasXlsx(`pendencias-${slug(s.info.school_name)}-${today}.xlsx`, `Pendências de conciliação — ${s.info.school_name}${direction === 'saida' ? ' — só saídas' : direction === 'entrada' ? ' — só entradas' : ''}`, s.days.flatMap(([, it]) => it).sort((x, y) => x.data.localeCompare(y.data)).map(i => ({ data: i.data, conta: i.account_name ?? '', descricao: i.descricao, tipo: tipoLabel(i.tipo), valor: Math.abs(i.valor), motivo: motivoOf(i), observacao: i.justification_note ?? '', nsu: i.nsu ?? '', final: cardFinal(i) ?? '' })))}><Download className="mr-1 h-3 w-3" />Excel para o cliente</Button><Button size="sm" className="h-7 text-xs" onClick={() => onOpenSchool(s.info.school_id)}>Ir conciliar <ArrowRight className="ml-1 h-3 w-3" /></Button></span></div>
+                <div className="mb-2 flex items-center justify-between gap-2"><span className="text-[11px] text-muted-foreground">{s.total} pendências · {brl(s.value)}</span><span className="flex gap-1.5"><Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => exportPendenciasXlsx(`pendencias-${slug(s.info.school_name)}-${today}.xlsx`, `Pendências de conciliação — ${s.info.school_name}${direction === 'saida' ? ' — só saídas' : direction === 'entrada' ? ' — só entradas' : ''}`, s.days.flatMap(([, it]) => it).sort((x, y) => x.data.localeCompare(y.data)).map(i => ({ data: i.data, conta: i.account_name ?? '', descricao: i.descricao, tipo: tipoLabel(i.tipo), valor: Math.abs(i.valor), motivo: motivoOf(i), observacao: i.justification_note ?? '', nsu: i.nsu ?? '', final: cardFinal(i) ?? '', detalhe: detalheOf(i) })))}><Download className="mr-1 h-3 w-3" />Excel para o cliente</Button><Button size="sm" className="h-7 text-xs" onClick={() => onOpenSchool(s.info.school_id)}>Ir conciliar <ArrowRight className="ml-1 h-3 w-3" /></Button></span></div>
                 {(() => {
                   const all = s.days.flatMap(([, it]) => it);
                   const byR = new Map<string, number>();
@@ -129,9 +131,21 @@ export function ReconciliationBacklog({ rows, schools, today, search, isLoading,
                     return <button key={k} type="button" onClick={() => setReasonFilter(on ? null : `${s.info.school_id}|${k}`)} className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${tone} ${on ? 'ring-2 ring-primary' : ''}`}>{n} {k.toLowerCase()}</button>;
                   })}</div>;
                 })()}
+                {(() => {
+                  const all = s.days.flatMap(([, it]) => it);
+                  const lots = new Set(all.filter(i => i.card_row_id && i.group_id).map(i => i.group_id)).size;
+                  const semDet = all.filter(i => i.card_detail_status);
+                  if (!lots && !semDet.length) return null;
+                  const on = noDetailOnly === s.info.school_id;
+                  return <div className="mb-2 flex flex-wrap items-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-[11px]" data-testid="resumo-cartoes-pendencias">
+                    <span><strong>Cartões:</strong> {lots} lote{lots === 1 ? '' : 's'} detalhado{lots === 1 ? '' : 's'} · <strong className={semDet.length ? 'text-destructive' : ''}>{semDet.length} depósito{semDet.length === 1 ? '' : 's'} sem detalhamento</strong>{semDet.length > 0 && <> ({brl(semDet.reduce((t, i) => t + Math.abs(i.valor), 0))})</>}</span>
+                    {semDet.length > 0 && <Button size="sm" variant={on ? 'default' : 'outline'} className="h-6 px-2 text-[10px]" onClick={() => setNoDetailOnly(on ? null : s.info.school_id)}>{on ? 'Mostrar todas' : 'Ver só sem detalhamento'}</Button>}
+                  </div>;
+                })()}
                 <div className="space-y-1.5">{s.days.map(([d, dayItems]) => {
                   const rf = reasonFilter?.startsWith(`${s.info.school_id}|`) ? reasonFilter.slice(s.info.school_id.length + 1) : null;
-                  const items = rf ? dayItems.filter(i => (i.reason_name ?? (i.data >= '2026-10-01' ? 'Sem justificativa' : 'Setembro (não exige)')) === rf) : dayItems;
+                  const byReason = rf ? dayItems.filter(i => (i.reason_name ?? (i.data >= '2026-10-01' ? 'Sem justificativa' : 'Setembro (não exige)')) === rf) : dayItems;
+                  const items = noDetailOnly === s.info.school_id ? byReason.filter(i => i.card_detail_status) : byReason;
                   if (!items.length) return null;
                   const k = `${s.info.school_id}|${d}`; const dayOpen = openDays.has(k) || s.days.length === 1;
                   return <div key={d} className="rounded-md border border-border bg-card">

@@ -99,3 +99,11 @@
 - [x] Tela única com alertas de cobertura e saldo, e encaminhamento de relatório de cartão para Cartões; conferida com conta temporária no computador e celular, gravações simuladas.
 - [x] Testes das regras e documentação: 759 testes da plataforma, 13 das funções e 10 verificações SQL isoladas; compilação sem erros.
 - [ ] Publicar as novas telas no site oficial — aguarda ação da Bruna. Não foi feita importação real até o fim no banco de produção.
+
+## Pendências: cores, motivo do "sem detalhamento" e lotes desde setembro
+- [x] Cores de entrada (verde) e saída (vermelho) de volta na lista de pendências.
+- [x] Lotes de cartão desde 01/09/2026 em todas as empresas; antes de 18/12 só depósitos pendentes. Ligação recalculada.
+- [x] Planilha "Aberto" com depósito no extrato e valor batendo abre o lote (Bairro Alto 28/12).
+- [x] Motivo do "sem detalhamento" na linha, resumo por empresa, filtro e coluna nos Excel.
+- [x] Conferido na Central com conta temporária (Bairro Alto: 28/12 em lote pelo extrato, selo de sem detalhamento, filtro e cores); testes aprovados. Não conferi visualmente uma empresa com lotes de setembro (só nos dados: 806 depósitos antigos ligados em 28 empresas).
+- [ ] Publicar — aguarda a Bruna.

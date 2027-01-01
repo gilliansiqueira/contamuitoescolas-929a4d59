@@ -30,7 +30,7 @@ export function CardPendingList({schoolId, until, from = '', accountId = 'all', 
  </div>
  {selectedGroup && <Button variant="outline" onClick={()=>setParams(p=>{p.delete('cardGroup');return p;})}>Ver todos os lotes</Button>}
  {lots && <Button variant="outline" onClick={()=>setParams(p=>{p.set('fbTab','movimentacoes');p.set('movView','cards');return p;})}>Abrir em Movimentações</Button>}
- <p className="text-xs text-muted-foreground">Stone e Rede · desde 18/12/2026. Justificado continua pendente até a baixa. Depósito sem ligação segura continua nas movimentações.</p>
+ <p className="text-xs text-muted-foreground">Stone e Rede · desde 01/09/2026 (antes de 18/12, só depósitos ainda pendentes). Justificado continua pendente até a baixa. Depósito sem ligação segura continua nas movimentações.</p>
  {message && <p role="status" className="rounded-md border border-warning/40 bg-warning/10 p-3 text-sm">{message}</p>}
  {availability.isError && <p role="alert">Não foi possível conferir a disponibilidade dos lotes. <Button variant="outline" onClick={()=>availability.refetch()}>Tentar novamente</Button></p>}
  {query.isError ? <div role="alert">Não foi possível consultar os cartões. <Button variant="outline" onClick={()=>query.refetch()}>Tentar novamente</Button></div> : query.isLoading ? <p>Carregando cartões…</p> : !visible.length ? <p>Nenhum cartão neste filtro.</p> : lots ? groups.map(g=><details key={g.id} className="group rounded-md border border-border">

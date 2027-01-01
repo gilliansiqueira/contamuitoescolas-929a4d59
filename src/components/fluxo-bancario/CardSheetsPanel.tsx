@@ -339,7 +339,7 @@ function CardProcessSummary({ schoolId }: { schoolId: string }) {
   return (
     <div className="rounded-lg border border-border bg-card p-3 text-sm" data-testid="resumo-processo-cartoes">
       <p className="font-medium text-foreground">Baixa de cartões pela planilha — vale para depósitos a partir de {fmtDate(CARD_RECON_START)}</p>
-      <p className="mt-1 text-xs text-muted-foreground">Envie aqui a planilha de recebimentos da Stone ou Rede. Cada depósito de cartão do extrato é aberto em cartões na aba Movimentações, para dar baixa um a um. Depósitos anteriores seguem como antes.</p>
+      <p className="mt-1 text-xs text-muted-foreground">Envie aqui a planilha de recebimentos da Stone ou Rede. Cada depósito de cartão do extrato é aberto em cartões na aba Movimentações, para dar baixa um a um. Antes de 18/12/2026 só abrem os depósitos ainda pendentes, e conciliar o depósito inteiro continua valendo.</p>
       <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
         <Stat l="Depósitos cobertos" v={String(list.filter(c => c.group_id).length)} />
         <button type="button" aria-label="Ver todos os cartões" className="text-left" onClick={()=>openList('all')}><Stat l="Cartões baixados" v={`${total - open} de ${total}`} /></button>
